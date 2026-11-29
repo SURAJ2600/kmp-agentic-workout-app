@@ -1,0 +1,66 @@
+-- Read-only views of the workout log for the Today dashboard and history (M07). Everything here is DERIVED from the
+-- rows Workout.sq writes (nothing new stored), so the numbers always match what was logged and what sync pulled.
+-- What counts: a workout that ended and isn't deleted; its non-deleted exercises; their non-deleted COMPLETED sets.
+-- An active workout (ended_at IS NULL) never counts. The catalog and program joins are LEFT JOINs: an exercise or
+-- program missing from the phone's catalog gives NULL columns (no ppl_tag, no muscles, no program split), never a
+-- dropped row. A finished workout with no completed set still comes back once, with NULL set columns (a session).
+
+-- One row per completed set of every finished workout that started at or after :fromMs (oldest first, in course order).
+finishedSetsSince:
+SELECT
+    w.id AS workout_id,
+    w.started_at,
+    w.ended_at,
+    w.title,
+    w.calories_est,
+    p.split AS program_split,
+    we.exercise_id,
+    s.id AS set_id,
+    s.kind,
+    s.weight_kg,
+    s.reps,
+    s.duration_seconds,
+    e.ppl_tag,
+    e.primary_muscles
+FROM workout w
+LEFT JOIN catalog_program p ON p.id = w.program_id
+LEFT JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted = 0
+LEFT JOIN workout_set s ON s.workout_exercise_id = we.id AND s.deleted = 0 AND s.completed_at IS NOT NULL
+LEFT JOIN catalog_exercise e ON e.id = we.exercise_id
+WHERE w.deleted = 0 AND w.ended_at IS NOT NULL AND w.started_at >= :fromMs
+ORDER BY w.started_at, w.id, we.position, we.id, s.position, s.id;
+
+-- When every finished workout started (oldest first): the training streak looks back further than the window.
+finishedStartTimes:
+SELECT started_at FROM workout WHERE deleted = 0 AND ended_at IS NOT NULL ORDER BY started_at;
+
+-- The same rows as finishedSetsSince for the newest :limit finished workouts (newest first): the history list.
+-- A future-dated workout (wrong phone clock) sorts first.
+historyPage:
+SELECT
+    w.id AS workout_id,
+    w.started_at,
+    w.ended_at,
+    w.title,
+    w.calories_est,
+    p.split AS program_split,
+    we.exercise_id,
+    s.id AS set_id,
+    s.kind,
+    s.weight_kg,
+    s.reps,
+    s.duration_seconds,
+    e.ppl_tag,
+    e.primary_muscles
+FROM workout w
+LEFT JOIN catalog_program p ON p.id = w.program_id
+LEFT JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted = 0
+LEFT JOIN workout_set s ON s.workout_exercise_id = we.id AND s.deleted = 0 AND s.completed_at IS NOT NULL
+LEFT JOIN catalog_exercise e ON e.id = we.exercise_id
+WHERE w.id IN (
+    SELECT w2.id FROM workout w2
+    WHERE w2.deleted = 0 AND w2.ended_at IS NOT NULL
+    ORDER BY w2.started_at DESC, w2.id DESC
+    LIMIT :limit
+)
+ORDER BY w.started_at DESC, w.id DESC, we.position, we.id, s.position, s.id;

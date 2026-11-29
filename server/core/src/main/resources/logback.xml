@@ -1,0 +1,27 @@
+<!-- Logging: one JSON object per line on stdout (Cloud Run / Cloud Logging reads stdout).
+     LogstashEncoder adds the MDC fields (requestId, method, path, status, latencyMs) as JSON keys.
+     `level` is renamed to `severity` so Cloud Logging shows the right log level.
+     SENTRY sends ERROR lines to Sentry; it does nothing until Sentry is started (installObservability, needs a DSN). -->
+<configuration>
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <fieldNames>
+                <level>severity</level>
+                <levelValue>[ignore]</levelValue>
+                <version>[ignore]</version>
+            </fieldNames>
+        </encoder>
+    </appender>
+    <appender name="SENTRY" class="io.sentry.logback.SentryAppender">
+        <minimumEventLevel>ERROR</minimumEventLevel>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+        <appender-ref ref="SENTRY"/>
+    </root>
+    <logger name="com.zaxxer.hikari" level="WARN"/>
+    <logger name="io.netty" level="WARN"/>
+    <!-- Exposed logs every SQL statement WITH its values at DEBUG: chat text and health data would reach the logs
+         if someone turned DEBUG on. Pinned to INFO (M10 canary test in MessageRoutesIT). -->
+    <logger name="Exposed" level="INFO"/>
+</configuration>

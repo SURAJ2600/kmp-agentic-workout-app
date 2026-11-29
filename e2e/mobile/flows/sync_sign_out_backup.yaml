@@ -1,0 +1,188 @@
+# M06 D1: signing out never silently loses a workout.
+# Guest (online, kg) → email account → airplane mode ON → 1 set of bench press 60 × 12, finished → Account says
+# "Not backed up yet — you’re offline" → Sign out → "Backing up…" → "1 workout isn’t backed up yet." → Cancel → still
+# signed in → airplane OFF → "Last backed up just now" → Sign out (backed up: no dialog, this phone's workouts
+# removed) → Welcome › I already have an account › sign in → bench detail "Last time 60 × 12" (downloaded back).
+# Then a workout in progress: one set → Sign out → "You have a workout in progress." → [Finish and sign out] → signed
+# out. scripts/e2e.sh then checks the server (assert-sync.sh: 2 finished workouts, 2 sets) with the user id from the
+# screenshot name uid-signout-<uid>.png.
+#   maestro --device <id> test -e RUN_ID=123 e2e/mobile/flows/sync_sign_out_backup.yaml
+# Needs the local stack (./scripts/dev-up.sh). Android only (airplane mode); dark (the owner's speed rules).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Sync - sign-out backs up first
+tags: [sync, offline, auth]
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+- evalScript: "${output.email = 'e2e-signout-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      ONLINE: "true"
+- startRecording: sync-sign-out-backup
+
+# 1. An email account, then one offline workout.
+- runFlow: subflows/read_uid.yaml
+- runFlow:
+    file: subflows/create_account_email.yaml
+    env:
+      EMAIL: ${output.email}
+      PASSWORD: e2e-Passw0rd!
+- takeScreenshot: uid-signout-${output.uid}
+- setAirplaneMode: enabled
+- runFlow: subflows/open_bench_detail.yaml
+- runFlow:
+    file: subflows/log_bench_60x12.yaml
+    env:
+      SETS: 1
+      SHOT: signout
+- runFlow: subflows/open_account.yaml
+- extendedWaitUntil:
+    visible:
+      id: account_last_backup
+      text: Not backed up yet — you’re offline
+    timeout: 10000
+
+# 2. Sign out while offline → the backup fails → the dialog says what would be lost.
+- tapOn:
+    id: account_sign_out
+- assertVisible: Your account and history stay safe. You can sign in again any time.
+- tapOn:
+    id: sign_out_confirm
+- extendedWaitUntil:
+    visible:
+      id: sign_out_unsynced_dialog
+    timeout: 30000
+- assertVisible: 1 workout isn’t backed up yet.
+- assertVisible: Signing out deletes them from this phone.
+- assertVisible: # the label is a child of the tagged button
+    text: Try backup again
+    childOf:
+      id: sign_out_retry_backup
+- assertVisible: # the label is a child of the tagged button
+    text: Sign out and delete
+    childOf:
+      id: sign_out_delete
+- assertVisible: # the label is a child of the tagged button
+    text: Cancel
+    childOf:
+      id: sign_out_cancel
+- assertNotVisible: Your workout in progress will be finished first. # no workout open
+- takeScreenshot: signout-unsynced-dialog
+
+# 3. Cancel → still signed in, still waiting for the network.
+- tapOn:
+    id: sign_out_cancel
+- assertNotVisible:
+    id: sign_out_unsynced_dialog
+- assertVisible:
+    id: account_signed_in_as
+    text: ${output.email}
+- assertVisible:
+    id: account_last_backup
+    text: Not backed up yet — you’re offline
+- takeScreenshot: signout-after-cancel
+
+# 4. Network back → backed up → Sign out goes straight through (no dialog).
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible:
+      id: account_last_backup
+      text: Last backed up just now
+    timeout: 60000
+- takeScreenshot: signout-backed-up
+- tapOn:
+    id: account_sign_out
+- tapOn:
+    id: sign_out_confirm
+- extendedWaitUntil:
+    visible:
+      id: welcome_have_account
+    timeout: 30000
+- assertNotVisible:
+    id: sign_out_unsynced_dialog
+
+# 5. Sign back in → the workout comes back from the server.
+- tapOn:
+    id: welcome_have_account
+- tapOn:
+    id: auth_password
+- inputText: e2e-Passw0rd!
+- tapOn:
+    id: auth_email
+- inputText: ${output.email}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: auth_sign_in
+- extendedWaitUntil:
+    visible:
+      id: today_screen
+    timeout: 20000
+- assertNotVisible:
+    id: ownership_sheet # the phone was emptied on sign-out: nothing to ask about
+- runFlow: subflows/open_bench_detail.yaml
+- scrollUntilVisible:
+    element:
+      id: exercise_detail_history
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: exercise_detail_history
+    text: '.*Last time 60.*12.*'
+- takeScreenshot: signout-workout-back
+- stopRecording
+
+# 6. A workout in progress (everything else backed up): signing out offers to finish it first.
+- startRecording: sync-sign-out-mid-workout
+- tapOn:
+    id: exercise_detail_add
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 0
+- back # the session shrinks to the mini bar above the tabs
+- extendedWaitUntil:
+    visible:
+      id: mini_bar
+    timeout: 10000
+- runFlow: subflows/open_account.yaml
+- tapOn:
+    id: account_sign_out
+- tapOn:
+    id: sign_out_confirm
+- extendedWaitUntil:
+    visible:
+      id: sign_out_workout_dialog
+    timeout: 30000
+- assertVisible: You have a workout in progress.
+- assertVisible: Signing out will finish it and save what you’ve logged.
+- assertVisible: # the label is a child of the tagged button
+    text: Finish and sign out
+    childOf:
+      id: sign_out_finish_workout
+- assertVisible: # the label is a child of the tagged button
+    text: Cancel
+    childOf:
+      id: sign_out_cancel
+- takeScreenshot: signout-workout-dialog
+- tapOn:
+    id: sign_out_finish_workout
+- extendedWaitUntil:
+    visible:
+      id: welcome_have_account
+    timeout: 30000
+- takeScreenshot: signout-finished-and-signed-out
+- stopRecording

@@ -1,0 +1,131 @@
+# M07 "Done when" (1): Today's numbers follow what was logged, and the unit.
+# Cleared app → onboarded guest (test-setup shortcut, kg, 1 s rests; no training-days target, so the line says
+# "N session(s)" without "of N") → empty state "No workouts yet" → Barbell Bench Press 60 kg × 12 × 3 → Today:
+# "1 session", "2,160 kg" (3 × 60 × 12), "~N kcal estimated", push row "Chest, shoulders: 3 sets", one history row →
+# 60 kg × 12 × 2 more → "2 sessions", "3,600 kg" (5 × 720), push row 5 sets, two history rows → Profile › Account ›
+# lb → "7,937 lb" (3,600 / 0.45359237 = 7,936.6, rounded like WeightFormat.volumeNumber).
+#   maestro --device <id> test e2e/mobile/flows/today_dashboard_numbers.yaml
+# Offline is fine (nothing here needs the server). Android dark during milestones; same ids on iOS (M19).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Today - dashboard numbers
+tags: [today]
+---
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: "1"
+- startRecording: today-dashboard-numbers
+
+# 1. Nothing logged: the s-states empty state, no stats line.
+- assertVisible: No workouts yet
+- assertVisible: Browse programs
+- assertNotVisible:
+    id: today_week_sessions
+- takeScreenshot: today-empty
+
+# 2. Bench press 60 kg × 12 × 3, finished.
+- runFlow: subflows/open_bench_detail.yaml
+- runFlow:
+    file: subflows/log_bench_60x12.yaml
+    env:
+      SETS: 3
+      SHOT: today-first
+- tapOn: Today
+- extendedWaitUntil:
+    visible:
+      id: today_week_sessions
+      text: 1 session
+    timeout: 10000
+- assertVisible:
+    id: today_week_volume
+    text: 2,160 kg
+- assertVisible:
+    id: today_week_calories
+    text: '~\d+ kcal estimated'
+# No target: a streak week needs 1 session (plan D2), so this week already counts.
+- assertVisible:
+    id: today_week_streak
+    text: 1-week streak
+- takeScreenshot: today-one-session
+- scrollUntilVisible:
+    element:
+      id: today_muscle_row_push
+    direction: DOWN
+# Balance rows are read as one sentence (content description), not as separate texts.
+- assertVisible:
+    id: today_muscle_row_push
+    text: 'Chest, shoulders: 3 sets'
+- scrollUntilVisible:
+    element:
+      id: today_history_row
+    direction: DOWN
+- assertVisible:
+    text: Push day
+    childOf:
+      id: today_history_row
+- assertNotVisible:
+    id: today_history_row
+    index: 1
+- takeScreenshot: today-one-session-balance-history
+
+# 3. Two more sets of 60 kg × 12 in a second workout (typed: the app would suggest 62.5 now).
+- runFlow: subflows/open_bench_detail.yaml
+- runFlow:
+    file: subflows/log_bench_60x12.yaml
+    env:
+      SETS: 2
+      SHOT: today-second
+- tapOn: Today
+- extendedWaitUntil:
+    visible:
+      id: today_week_sessions
+      text: 2 sessions
+    timeout: 10000
+- assertVisible:
+    id: today_week_volume
+    text: 3,600 kg
+- takeScreenshot: today-two-sessions
+- scrollUntilVisible:
+    element:
+      id: today_muscle_row_push
+    direction: DOWN
+- assertVisible:
+    id: today_muscle_row_push
+    text: 'Chest, shoulders: 5 sets'
+- scrollUntilVisible:
+    element:
+      id: today_history_row
+      index: 1
+    direction: DOWN
+- assertVisible:
+    id: today_history_row
+    index: 1
+- takeScreenshot: today-two-sessions-balance-history
+
+# 4. Profile › Account › lb: the same 3,600 kg now reads in pounds.
+- runFlow: subflows/open_account.yaml
+- scrollUntilVisible:
+    element:
+      id: account_units_lb
+    direction: DOWN
+- tapOn:
+    id: account_units_lb
+- assertVisible:
+    id: account_units_lb
+    checked: true
+- tapOn: Today
+- scrollUntilVisible:
+    element:
+      id: today_week_volume
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: today_week_volume
+      text: 7,937 lb
+    timeout: 10000
+- assertVisible:
+    id: today_week_sessions
+    text: 2 sessions
+- takeScreenshot: today-lb
+- stopRecording

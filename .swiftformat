@@ -1,0 +1,8 @@
+# SwiftFormat (auto-formatter for Swift, like ktlint for Kotlin). Run: swiftformat iosApp  (check: --lint)
+--swiftversion 6.0
+--indent 4
+--maxwidth 120
+--wraparguments before-first
+--wrapcollections before-first
+--exclude iosApp/build.noindex,iosApp/iosApp.xcodeproj,**/*.generated.swift
+--minversion 0.64.5

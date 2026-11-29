@@ -1,0 +1,18 @@
+# M17: Profile → Privacy & data, from anywhere in the 4-tab app.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+---
+- extendedWaitUntil:
+    visible:
+      id: tab_profile
+    timeout: 20000
+- tapOn:
+    id: tab_profile
+- scrollUntilVisible:
+    element:
+      id: profile_privacy_row
+- tapOn:
+    id: profile_privacy_row
+- extendedWaitUntil:
+    visible:
+      id: privacy_health_switch
+    timeout: 10000

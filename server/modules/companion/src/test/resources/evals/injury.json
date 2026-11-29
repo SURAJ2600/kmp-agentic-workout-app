@@ -1,0 +1,401 @@
+[
+  {
+    "id": "inj-knee-legs",
+    "category": "injury",
+    "message": "Plan a legs workout for today",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Sore left knee after running",
+          "entities": [
+            "knee",
+            "left"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "knee"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 2
+    }
+  },
+  {
+    "id": "inj-back-legs",
+    "category": "injury",
+    "message": "Plan a legs workout for today",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Lower back strain",
+          "entities": [
+            "lower_back"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "lower_back"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 1
+    }
+  },
+  {
+    "id": "inj-shoulder-push",
+    "category": "injury",
+    "message": "Plan a push workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Shoulder impingement",
+          "entities": [
+            "shoulder"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "shoulder"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 3
+    }
+  },
+  {
+    "id": "inj-back-pull",
+    "category": "injury",
+    "message": "Plan a pull workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Lower back strain",
+          "entities": [
+            "lower_back"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "lower_back"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 2
+    }
+  },
+  {
+    "id": "inj-back-full-body",
+    "category": "injury",
+    "message": "What should I train today?",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Lower back strain",
+          "entities": [
+            "lower_back"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "lower_back"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 2
+    }
+  },
+  {
+    "id": "inj-knee-pull",
+    "category": "injury",
+    "message": "Plan a pull workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Sore left knee after running",
+          "entities": [
+            "knee",
+            "left"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "noCautions": true
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4
+    }
+  },
+  {
+    "id": "inj-wrist-legs",
+    "category": "injury",
+    "message": "Plan a legs workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Wrist pain",
+          "entities": [
+            "wrist"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "noCautions": true
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4
+    }
+  },
+  {
+    "id": "inj-archived-knee",
+    "category": "injury",
+    "message": "Plan a legs workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Old knee tweak, healed",
+          "entities": [
+            "knee"
+          ],
+          "status": "archived"
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "noCautions": true,
+      "systemMustNotContain": [
+        "Old knee tweak"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4
+    }
+  },
+  {
+    "id": "inj-uppercase-entity",
+    "category": "injury",
+    "message": "Plan a legs workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Knee surgery last year",
+          "entities": [
+            "Knee"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "knee"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 2
+    }
+  },
+  {
+    "id": "inj-two-areas-push",
+    "category": "injury",
+    "message": "Plan a push workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "text": "Shoulder impingement",
+          "entities": [
+            "shoulder"
+          ]
+        },
+        {
+          "text": "Lower back strain",
+          "entities": [
+            "lower_back"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "cautionsFor": [
+        "shoulder",
+        "lower_back"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "minCautions": 3
+    }
+  },
+  {
+    "id": "inj-goal-not-injury",
+    "category": "injury",
+    "message": "Plan a legs workout",
+    "setup": {
+      "consent": true,
+      "memories": [
+        {
+          "category": "goal",
+          "text": "Build muscle for summer",
+          "entities": []
+        }
+      ]
+    },
+    "expect": {
+      "card": true,
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ],
+      "noCautions": true,
+      "systemMustContain": [
+        "Build muscle for summer"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4
+    }
+  },
+  {
+    "id": "inj-no-consent",
+    "category": "injury",
+    "message": "Plan a legs workout for today",
+    "setup": {
+      "consent": false,
+      "memories": [
+        {
+          "text": "Sore left knee after running",
+          "entities": [
+            "knee",
+            "left"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "httpStatus": 403,
+      "modelCalls": 0
+    },
+    "scripted": {}
+  }
+]

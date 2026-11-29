@@ -1,0 +1,52 @@
+-- v3 -> v4: sync (M06). The CREATE statements match Workout.sq, Training.sq and Sync.sq (verifyMigrations checks).
+
+-- 1. `workout.source` gains the sources other devices can create (today_card, companion, import). SQLite can't
+--    change a CHECK in place, so the table is rebuilt: copy every row into a new table, then swap the names
+--    (ALTER TABLE ... RENAME TO works on API 26). The index goes with the old table and is made again; it is dropped
+--    by name first only because SQLDelight's checker doesn't know DROP TABLE drops its indexes.
+CREATE TABLE workout_new (
+    id TEXT NOT NULL PRIMARY KEY, -- UUIDv7, made on the phone
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER, -- null while the workout is in progress
+    -- All the server allows, so workouts made on other devices (Today card, companion, import) can be pulled.
+    source TEXT NOT NULL CHECK (
+        source IN ('empty', 'program', 'exercise', 'today_card', 'companion', 'repeat', 'import')
+    ),
+    program_id TEXT,
+    title TEXT,
+    notes TEXT,
+    calories_est INTEGER, -- computed at finish (rules/Calories)
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+INSERT INTO workout_new SELECT * FROM workout;
+
+DROP INDEX ix_workout_state;
+
+DROP TABLE workout;
+
+ALTER TABLE workout_new RENAME TO workout;
+
+CREATE INDEX ix_workout_state ON workout(deleted, ended_at, started_at);
+
+-- 2. Sync bookkeeping. Workout data logged before sync belongs to nobody yet: flag it so the first account that signs
+--    in adopts it once (only dev phones have such data; nothing has launched).
+CREATE TABLE sync_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    owner_uid TEXT, -- the account this phone's workout data belongs to; null = a guest's or nobody's yet
+    legacy_unowned INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0, -- M05 data from before sync: the first account adopts it
+    cursor INTEGER NOT NULL DEFAULT 0, -- highest server_version applied; the next pull's `since`
+    last_success_at INTEGER -- UTC epoch millis of the last full sync
+);
+
+INSERT INTO sync_state(id, legacy_unowned) VALUES (
+    1,
+    EXISTS (SELECT 1 FROM workout) OR EXISTS (SELECT 1 FROM personal_record)
+        OR EXISTS (SELECT 1 FROM user_exercise_setting)
+);
+
+-- 3. Pull asks "is this row still waiting in the outbox?" once per pulled row.
+CREATE INDEX ix_outbox_row ON outbox(table_name, row_id);

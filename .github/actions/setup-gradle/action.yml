@@ -1,0 +1,16 @@
+# Java + Gradle (with Gradle's own build cache and dependency caching) for every job that runs ./gradlew.
+#   - uses: ./.github/actions/setup-gradle
+name: Set up Java and Gradle
+description: Temurin JDK and gradle/actions/setup-gradle, the same in every job.
+inputs:
+  java-version:
+    description: JDK version
+    default: "21"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+    - uses: gradle/actions/setup-gradle@v6

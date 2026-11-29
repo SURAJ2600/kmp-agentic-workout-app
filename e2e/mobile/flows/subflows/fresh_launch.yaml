@@ -1,0 +1,14 @@
+# Fresh install state → the first welcome page. clearState kills the app and wipes its data; on the emulator the
+# launch that follows is sometimes lost while the old window is still closing (logcat shows no "START" at all and the
+# screen stays blank), so the launch is retried once. Used by every flow that starts from a fresh install.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+---
+- retry:
+    maxRetries: 1
+    commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible:
+            id: welcome_next
+          timeout: 20000

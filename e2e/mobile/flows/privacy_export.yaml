@@ -1,0 +1,52 @@
+# M17: export my data, with the app closed while the file is being prepared (review rule 8: reopening resumes).
+# Profile → Privacy & data → Export my data → "Preparing your file…" → the app is stopped and opened again → the row
+# still follows the same export → the local worker builds it (polls every 10 s) → "Download your data · Ready until
+# …" → tap → the JSON lands in Downloads → "Saved to Downloads". Android, dark (API 29+: MediaStore, no prompt).
+# Needs the local stack with the worker running (./scripts/dev-up.sh; the S3a export builder).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Privacy - export survives a restart and saves to Downloads
+tags: [privacy]
+---
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      ONLINE: "true"
+- startRecording: privacy-export
+- runFlow: subflows/open_privacy.yaml
+- assertVisible: Export my data
+- tapOn:
+    id: privacy_export_row
+- extendedWaitUntil:
+    visible:
+      id: privacy_export_status
+      text: Preparing your file…
+    timeout: 10000
+- takeScreenshot: privacy-export-preparing
+
+# Closed mid-way: reopening shows the same export (preparing or already ready), never a fresh "Export my data".
+- stopApp
+- launchApp
+- runFlow: subflows/open_privacy.yaml
+- extendedWaitUntil:
+    visible:
+      id: privacy_export_status
+    timeout: 10000
+- assertNotVisible: Export my data
+
+# The worker builds it; the screen polls every 3 s while it is open.
+- extendedWaitUntil:
+    visible:
+      id: privacy_export_status
+      text: "Ready until .*"
+    timeout: 60000
+- assertVisible: Download your data
+- takeScreenshot: privacy-export-ready
+- tapOn:
+    id: privacy_export_row
+- extendedWaitUntil:
+    visible:
+      id: privacy_export_status
+      text: Saved to Downloads
+    timeout: 15000
+- takeScreenshot: privacy-export-saved
+- stopRecording

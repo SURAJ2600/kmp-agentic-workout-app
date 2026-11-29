@@ -1,0 +1,79 @@
+# From the bench detail page: Add to workout → 60 kg × 12 on the number keyboard → SETS sets (Skip rest each) →
+# Finish → summary → Done (and "Not now" to the one-time notifications question). Ends back on the bench detail.
+# env: SETS (1–3), SHOT (screenshot name prefix: <SHOT>-summary)
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+---
+- tapOn:
+    id: exercise_detail_add
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- tapOn:
+    id: session_weight_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "60"
+- tapOn:
+    id: session_keypad_done
+- tapOn:
+    id: session_reps_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "12"
+- tapOn:
+    id: session_keypad_done
+- assertVisible:
+    text: '60'
+    childOf:
+      id: session_weight_value
+- assertVisible:
+    text: '12'
+    childOf:
+      id: session_reps_value
+- runFlow:
+    file: complete_set.yaml
+    env:
+      ROW: 0
+- runFlow:
+    when:
+      true: ${SETS >= 2}
+    file: complete_set.yaml
+    env:
+      ROW: 1
+- runFlow:
+    when:
+      true: ${SETS >= 3}
+    file: complete_set.yaml
+    env:
+      ROW: 2
+- tapOn:
+    id: session_finish
+# Every set is done, so Finish saves at once; the confirm sheet only shows while sets are left.
+- runFlow:
+    when:
+      visible:
+        id: finish_confirm
+    commands:
+      - tapOn:
+          id: finish_confirm
+- extendedWaitUntil:
+    visible:
+      id: summary_screen
+    timeout: 10000
+- takeScreenshot: ${SHOT}-summary
+- tapOn:
+    id: summary_done
+- runFlow:
+    when:
+      visible:
+        id: notif_prompt_not_now
+    commands:
+      - tapOn:
+          id: notif_prompt_not_now
+- extendedWaitUntil:
+    visible:
+      id: exercise_detail_name
+    timeout: 10000

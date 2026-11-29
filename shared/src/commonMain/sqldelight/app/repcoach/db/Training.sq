@@ -1,0 +1,105 @@
+-- Everything around the workout log (M05): personal records, per-exercise settings, the sync outbox and the one
+-- running session. Same conventions as Workout.sq (UTC epoch millis, tombstones, server_version 0 until M06).
+-- New tables arrive in migrations/2.sqm.
+
+CREATE TABLE personal_record (
+    id TEXT NOT NULL PRIMARY KEY,
+    exercise_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('max_weight', 'e1rm', 'max_reps_at_weight', 'max_duration')),
+    value REAL NOT NULL, -- kg, kg, reps or seconds (by kind)
+    set_id TEXT,
+    achieved_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_personal_record_exercise ON personal_record(exercise_id, kind);
+
+-- The user's own choices for one exercise; null = use the default rule.
+CREATE TABLE user_exercise_setting (
+    id TEXT NOT NULL PRIMARY KEY,
+    exercise_id TEXT NOT NULL UNIQUE,
+    rest_seconds INTEGER,
+    rep_min INTEGER,
+    rep_max INTEGER,
+    increment_kg REAL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+-- "Row X of table Y changed": written in the same transaction as the change, replayed to the server by M06.
+-- change_id (UUIDv7) lets a retried push apply only once.
+CREATE TABLE outbox (
+    change_id TEXT NOT NULL PRIMARY KEY,
+    table_name TEXT NOT NULL CHECK (
+        table_name IN ('workout', 'workout_exercise', 'workout_set', 'personal_record', 'user_exercise_setting')
+    ),
+    row_id TEXT NOT NULL,
+    op TEXT NOT NULL CHECK (op IN ('upsert', 'delete')),
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX ix_outbox_created ON outbox(created_at);
+
+-- "Does this row still have an unsent change?" (sync pull skips such rows; migrations/3.sqm).
+CREATE INDEX ix_outbox_row ON outbox(table_name, row_id);
+
+-- One row while a workout is open: where the user is and the running rest, so both survive process death.
+-- Local only (never synced).
+CREATE TABLE active_session (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    workout_id TEXT NOT NULL,
+    current_workout_exercise_id TEXT,
+    rest_set_id TEXT, -- the set whose rest is running; null = no rest
+    rest_started_at INTEGER,
+    rest_ends_at INTEGER
+);
+
+-- ---- personal records ----
+
+recordsOf:
+SELECT * FROM personal_record WHERE exercise_id = ? AND deleted = 0 ORDER BY achieved_at DESC, id DESC;
+
+upsertRecord:
+INSERT OR REPLACE INTO personal_record VALUES ?;
+
+-- A record whose set's workout was deleted, or that a replay no longer earns (M07).
+tombstoneRecord:
+UPDATE personal_record SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+-- ---- settings ----
+
+settingOf:
+SELECT * FROM user_exercise_setting WHERE exercise_id = ? AND deleted = 0;
+
+upsertSetting:
+INSERT OR REPLACE INTO user_exercise_setting VALUES ?;
+
+-- ---- outbox ----
+
+insertOutbox:
+INSERT INTO outbox(change_id, table_name, row_id, op, created_at) VALUES (?, ?, ?, ?, ?);
+
+outboxOldestFirst:
+SELECT * FROM outbox ORDER BY created_at, change_id LIMIT :limit;
+
+countOutbox:
+SELECT count(*) FROM outbox;
+
+deleteOutbox:
+DELETE FROM outbox WHERE change_id = ?;
+
+-- ---- running session ----
+
+activeSession:
+SELECT * FROM active_session WHERE id = 1;
+
+saveActiveSession:
+INSERT OR REPLACE INTO active_session VALUES (1, ?, ?, ?, ?, ?);
+
+clearActiveSession:
+DELETE FROM active_session;

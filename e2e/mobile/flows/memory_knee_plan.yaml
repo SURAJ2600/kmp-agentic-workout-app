@@ -1,0 +1,97 @@
+# M11 "Done when": the coach remembers an injury and plans around it.
+# Account → consent → Bolt → "My left knee is injured" → a "Saved: …" chip with Undo → "Plan a legs workout for today"
+# → the plan card's knee-loading rows are swapped (named after the new exercise, "Safer swap for <old> (knee)") or
+#   carry "Careful: …" → Start →
+# the session opens → Profile → Memory lists it under Injuries, "From chat, …".
+# The local API must answer chat with the scripted fake model (`local/coach`, M11 interfaces §10):
+#   e2e/mobile/scripts/memory-e2e.sh          (build, stack, seed, both memory flows recorded, DB checks, reset)
+# Android, dark (the owner's speed rules). Needs the M11 server (S3a/S3b) merged.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Memory - knee injury remembered, plan swaps it, viewer shows it
+tags: [memory]
+---
+- evalScript: "${output.email = 'e2e-memory-knee-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: 5
+      ONLINE: "true"
+- startRecording: memory-knee-plan
+
+# 1. Account, consent, Bolt.
+- runFlow:
+    file: subflows/companion_bolt.yaml
+    env:
+      EMAIL: ${output.email}
+- takeScreenshot: uid-memory-knee-${output.uid}
+
+# 2. The injury is saved: a chip with Undo under the reply.
+- runFlow:
+    file: subflows/chat_send.yaml
+    env:
+      TEXT: My left knee is injured
+- extendedWaitUntil:
+    visible:
+      text: "Saved: .*knee.*"
+      childOf:
+        id: chat_memory_chip
+    timeout: 20000
+- assertVisible:
+    id: chat_memory_undo
+- takeScreenshot: memory-chip
+
+# 3. A legs plan avoids loading the knee.
+- runFlow:
+    file: subflows/chat_send.yaml
+    env:
+      TEXT: Plan a legs workout for today
+- extendedWaitUntil:
+    visible:
+      id: plan_card_start
+    timeout: 30000
+- assertVisible: ".*(Safer swap for .* \\(knee\\)|Careful: ).*"
+- takeScreenshot: memory-plan-card
+- tapOn:
+    id: plan_card_start
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 15000
+- takeScreenshot: memory-session-open
+
+# 4. Profile → Memory shows it, from chat. The session is full screen: collapse it first to reach the tabs.
+- tapOn:
+    id: session_collapse
+- tapOn:
+    id: tab_profile
+- runFlow:
+    when:
+      visible:
+        id: finish_confirm
+    commands:
+      - tapOn:
+          id: finish_confirm
+- scrollUntilVisible:
+    element:
+      id: profile_memory_row
+    direction: DOWN
+- assertVisible:
+    text: ".*1 item.*"
+    childOf:
+      id: profile_memory_row
+- tapOn:
+    id: profile_memory_row
+- extendedWaitUntil:
+    visible:
+      id: memory_group_injury
+    timeout: 15000
+- assertVisible:
+    text: ".*knee.*"
+    childOf:
+      id: memory_item
+- assertVisible: "From chat, \\d{1,2} \\w{3}"
+- assertVisible:
+    id: memory_clear_all
+- takeScreenshot: memory-viewer
+- stopRecording

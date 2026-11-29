@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Athlete pictogram "Pull" from docs/design/design-system.html (symbol #pg-pull). Tinted by Compose with the split colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:pathData="M21 17L33 29"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M36 33V43"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M21 22V30"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10 35H29"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M13 31V39M26 31V39"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9.5,12a4.5,4.5 0,1 0,9,0a4.5,4.5 0,1 0,-9,0Z"
+        android:fillColor="@android:color/white" />
+</vector>

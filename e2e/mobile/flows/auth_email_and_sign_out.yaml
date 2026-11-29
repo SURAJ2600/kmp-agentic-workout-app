@@ -1,0 +1,110 @@
+# A guest's journey with email: while a guest, Companion is locked (it shows the save-progress sheet) and signing
+# out warns that the phone's workouts will be lost. The guest creates an account with email + password (same
+# Firebase user id) through "One last step", Companion opens (its consent gate, M10), then the account signs out and
+# signs back in with "I already have an account" to the same account (same id) on Today. scripts/e2e.sh then checks
+# Postgres (auth_provider 'password').
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Auth - email account, sign out and back in
+tags: [auth]
+---
+- evalScript: "${output.email = 'e2e-password-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow: subflows/start_guest.yaml
+
+# 1. Guest: Companion shows the save-progress sheet and the user stays on their tab.
+- tapOn: Companion
+- assertVisible:
+    id: save_progress_sheet
+- takeScreenshot: companion-locked
+- tapOn:
+    id: save_progress_not_now
+- assertNotVisible:
+    id: save_progress_sheet
+- assertVisible:
+    id: today_screen
+- assertNotVisible: '(?i)coming soon.*'
+
+# 2. Guest: signing out warns about the phone's workouts; Cancel keeps the guest.
+- runFlow: subflows/read_uid.yaml
+- tapOn:
+    id: account_sign_out
+- assertVisible: '(?i).*workouts on this phone will be lost.*'
+- takeScreenshot: sign-out-guest
+- tapOn: Cancel
+- assertVisible:
+    id: account_uid
+    text: ${output.uid}
+
+# 3. Create account with email → One last step → same user id; Companion opens.
+- runFlow:
+    file: subflows/create_account_email.yaml
+    env:
+      EMAIL: ${output.email}
+      PASSWORD: e2e-Passw0rd!
+- assertVisible:
+    id: account_uid
+    text: ${output.uid}
+- assertNotVisible:
+    id: account_save_progress
+- takeScreenshot: account-password
+- tapOn: Companion
+# M10: an account opens the real Companion tab; health consent was declined in onboarding, so it asks for it first.
+- extendedWaitUntil:
+    visible:
+      id: companion_consent_gate
+    timeout: 20000
+- assertVisible: Your coach needs your OK
+- assertNotVisible:
+    id: save_progress_sheet
+
+# 4. Sign out (no warning for an account) → welcome pages → sign back in → Today, same account.
+- runFlow: subflows/open_account.yaml
+- tapOn:
+    id: account_sign_out
+- assertVisible: '(?i).*account and history stay safe.*'
+- assertNotVisible: '(?i).*workouts on this phone will be lost.*'
+- takeScreenshot: sign-out-account
+- tapOn:
+    id: sign_out_confirm
+- extendedWaitUntil:
+    visible:
+      id: welcome_have_account
+    timeout: 10000
+- tapOn:
+    id: welcome_have_account
+# Password first: on iOS the keyboard opened for Email covers the Password field below it.
+- tapOn:
+    id: auth_password
+- inputText: e2e-Passw0rd!
+- tapOn:
+    id: auth_email
+- inputText: ${output.email}
+# Android: hide the keyboard so the button is reachable. iOS: Maestro's hideKeyboard fails on SwiftUI forms, and
+# the button already rides above the keyboard.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: auth_sign_in
+# Back in the app on Today (both apps), not the tab the user signed out from; consents were given, so no
+# "One last step".
+- extendedWaitUntil:
+    visible:
+      id: today_screen
+    timeout: 20000
+- assertNotVisible:
+    id: consent_continue
+- takeScreenshot: today-signed-back-in
+- assertNotVisible:
+    id: onboarding_screen # onboarding was done before signing out: not again
+- runFlow: subflows/open_account.yaml
+- extendedWaitUntil:
+    visible:
+      id: account_signed_in_as
+      text: ${output.email}
+    timeout: 10000
+- assertVisible:
+    id: account_uid
+    text: ${output.uid}
+- takeScreenshot: account-signed-back-in

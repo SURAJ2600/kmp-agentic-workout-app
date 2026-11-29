@@ -1,0 +1,14 @@
+# Opens Profile → Account and waits for the Firebase user id (dev builds show it there), then keeps it in output.uid
+# so the caller can check later that linking kept the SAME id. Ends on the Account page.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+---
+- runFlow: open_account.yaml
+# Firebase ids are 28 letters/digits; before the guest exists the row says "Not created yet".
+- extendedWaitUntil:
+    visible:
+      id: account_uid
+      text: '[A-Za-z0-9]{20,}'
+    timeout: 20000
+- copyTextFrom:
+    id: account_uid
+- evalScript: ${output.uid = maestro.copiedText.trim()}

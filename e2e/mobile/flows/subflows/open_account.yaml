@@ -1,0 +1,17 @@
+# Profile tab → Account (M04 moved the M02 account rows there: user id, "Save your progress", Sign out …). On a phone
+# Profile opens as a list, so tap the Account row; if the Account page is still open from before (or shown beside the
+# list on a wide screen) the row is either gone or tapping it again is harmless.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+---
+- tapOn: Profile
+- runFlow:
+    when:
+      visible:
+        id: profile_account_row
+    commands:
+      - tapOn:
+          id: profile_account_row
+- extendedWaitUntil:
+    visible:
+      id: account_sign_out
+    timeout: 10000

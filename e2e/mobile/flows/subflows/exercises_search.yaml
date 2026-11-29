@@ -1,0 +1,22 @@
+# On the Exercises grid: clear any filter and any old search, then search QUERY. A filter left on (a chip scrolled out
+# of sight, or one restored with the screen) would hide the exercise, so the run must start from "no filters".
+# The Filters chip reads "Filters · N" while N filters are set (any of them, chip or sheet); the sheet clears them all.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+---
+- runFlow:
+    when:
+      visible: Clear search
+    commands:
+      - tapOn: Clear search
+- runFlow:
+    when:
+      visible: "Filters · .*"
+    commands:
+      - tapOn:
+          id: exercises_filters
+      - tapOn: Clear filters
+      - tapOn: Done
+- assertNotVisible: "Filters · .*"
+- tapOn:
+    id: exercises_search
+- inputText: ${QUERY}

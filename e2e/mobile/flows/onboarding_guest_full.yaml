@@ -1,0 +1,248 @@
+# M04 "Done when": a new guest finishes onboarding in about a minute and the profile is stored on the server.
+# Fresh install → Get started → Build muscle → 1–3 years → 4 days (Mon/Wed/Fri/Sat), 60 min → Full gym → health
+# consent (16+ tick, I agree) → left knee + "sore on deep squats" → 78 kg, 180 cm, 29, male → Finish setup → Today.
+# Then Profile › Privacy & data → AI use of health details off → "Turn off and delete".
+# Two phases of the same install, so the server can be checked in between (a Maestro flow can't run a shell command):
+#   PHASE=onboard   up to Today and the Profile summary (assert-profile.sh <uid> full)
+#   PHASE=withdraw  relaunch (data kept) → Privacy → withdraw (assert-profile.sh <uid> wiped)
+#   no PHASE        both, one after the other (what scripts/e2e.sh runs; it checks "wiped" afterwards)
+# e2e/mobile/scripts/onboarding-e2e.sh runs the phases with the checks in between and logs the duration.
+# The user id travels out in a screenshot name, uid-onboarding-full-<uid>.png, and the onboarding time (Get started
+# → Today) in onboarding-full-done-<seconds>s.png.
+# Needs the local stack (./scripts/dev-up.sh). Android, dark (the owner's speed rules).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Onboarding - guest answers everything, then withdraws health consent
+tags: [onboarding]
+---
+- evalScript: "${output.phase = typeof PHASE === 'undefined' ? 'all' : PHASE}"
+
+# ---- onboard: a fresh guest answers all 6 questions and agrees to the health consent -----------------------------
+- runFlow:
+    when:
+      true: ${output.phase == 'all' || output.phase == 'onboard'}
+    commands:
+      - runFlow: subflows/fresh_launch.yaml
+      - tapOn:
+          id: welcome_next
+      - tapOn:
+          id: welcome_next
+      - evalScript: ${output.t0 = Date.now()}
+      - tapOn:
+          id: welcome_get_started
+
+      # Q1 goal (Continue stays off until an answer is picked; no Back on the first question)
+      - extendedWaitUntil:
+          visible:
+            id: onboarding_option_build_muscle
+          timeout: 20000
+      - assertNotVisible:
+          id: onboarding_back
+      - assertVisible:
+          id: onboarding_continue
+          enabled: false
+      - tapOn:
+          id: onboarding_option_build_muscle
+      - takeScreenshot: onboarding-goal
+      - tapOn:
+          id: onboarding_continue
+
+      # Q2 experience
+      - tapOn:
+          id: onboarding_option_1_3y
+      - takeScreenshot: onboarding-experience
+      - tapOn:
+          id: onboarding_continue
+
+      # Q3 schedule: + from "–" starts at 1, so 4 taps = 4 days; then the 4 weekdays and 60 minutes.
+      - repeat:
+          times: 4
+          commands:
+            - tapOn: More days
+      - assertVisible: '^4$'
+      - tapOn:
+          id: onboarding_day_toggle_1
+      - tapOn:
+          id: onboarding_day_toggle_3
+      - tapOn:
+          id: onboarding_day_toggle_5
+      - assertVisible:
+          id: onboarding_day_toggle_6
+          enabled: true
+      - tapOn:
+          id: onboarding_day_toggle_6
+      # 4 of 4 picked: the other days are locked.
+      - assertVisible:
+          id: onboarding_day_toggle_7
+          enabled: false
+      - tapOn:
+          id: onboarding_length_chip_60
+      - takeScreenshot: onboarding-schedule
+      - tapOn:
+          id: onboarding_continue
+
+      # Q4 location
+      - tapOn:
+          id: onboarding_option_full_gym
+      - takeScreenshot: onboarding-location
+      - tapOn:
+          id: onboarding_continue
+
+      # Health consent (s-consent): nothing pre-ticked; "I agree" waits for the 16+ tick.
+      - extendedWaitUntil:
+          visible:
+            id: health_consent_screen
+          timeout: 10000
+      - assertVisible:
+          id: health_consent_agree
+          enabled: false
+      - assertVisible:
+          id: health_consent_not_now
+          enabled: true
+      - takeScreenshot: onboarding-consent
+      - tapOn:
+          id: health_consent_age_check
+      - assertVisible:
+          id: health_consent_agree
+          enabled: true
+      - tapOn:
+          id: health_consent_agree
+
+      # Q5 injuries: the left knee on the front map (the user's left is on the screen's right), plus a note.
+      - extendedWaitUntil:
+          visible:
+            id: onboarding_body_map_front_knee_left
+          timeout: 10000
+      # The caption with the figure names the side shown; "Turn around" flips both and back.
+      - assertVisible:
+          id: onboarding_body_map_view
+          text: Front of body
+      - tapOn:
+          id: onboarding_body_map_front_knee_left
+      - takeScreenshot: onboarding-injuries-map
+      - scrollUntilVisible:
+          element:
+            id: onboarding_body_map_flip
+          direction: DOWN
+      - tapOn:
+          id: onboarding_body_map_flip
+      - scrollUntilVisible:
+          element:
+            id: onboarding_body_map_view
+            text: Back of body
+          direction: UP
+      - takeScreenshot: onboarding-injuries-back
+      - scrollUntilVisible:
+          element:
+            id: onboarding_body_map_flip
+          direction: DOWN
+      - tapOn:
+          id: onboarding_body_map_flip
+      - scrollUntilVisible:
+          element:
+            id: onboarding_body_map_view
+            text: Front of body
+          direction: UP
+      - scrollUntilVisible:
+          element:
+            id: onboarding_injury_note
+          direction: DOWN
+      - assertVisible:
+          text: Left knee
+          childOf:
+            id: onboarding_injury_chip_knee
+      - tapOn:
+          id: onboarding_injury_note
+      - inputText: sore on deep squats
+      - hideKeyboard # right after typing (on Android it presses Back when no keyboard is up)
+      - assertVisible: Added to Left knee.
+      - takeScreenshot: onboarding-injuries
+      - tapOn:
+          id: onboarding_continue
+
+      # Q6 body stats in kg/cm (the emulator's US locale starts in lb/ft): 78 kg, 180 cm, 29 years, male.
+      - extendedWaitUntil:
+          visible:
+            id: onboarding_weight
+          timeout: 10000
+      - tapOn: '^kg$'
+      - tapOn:
+          id: onboarding_weight
+      - inputText: '78'
+      - tapOn:
+          id: onboarding_height
+      - inputText: '180'
+      - tapOn:
+          id: onboarding_age
+      - inputText: '29'
+      - hideKeyboard
+      - tapOn: '^Male$'
+      - takeScreenshot: onboarding-body-stats
+      - tapOn:
+          id: onboarding_continue
+
+      # Today, answered by the local server = saved and synced.
+      - runFlow: subflows/server_version.yaml
+      - evalScript: ${output.secs = ((Date.now() - output.t0) / 1000).toFixed(0)}
+      - evalScript: "${console.log('ONBOARDING_SECONDS=' + output.secs)}"
+      - takeScreenshot: onboarding-full-done-${output.secs}s
+
+      # Profile shows the answers (the summary rows have no ids: they're read by their text).
+      - tapOn: Profile
+      - extendedWaitUntil:
+          visible: 78 kg · 180 cm
+          timeout: 10000
+      - assertVisible: kg · cm
+      - assertVisible: M W F S
+      - takeScreenshot: onboarding-full-profile
+      - runFlow: subflows/read_uid.yaml
+      - assertVisible:
+          id: account_units_kg
+          checked: true
+      - takeScreenshot: uid-onboarding-full-${output.uid}
+      - tapOn: Back
+
+# ---- withdraw: Privacy & data → AI use off → confirm → body stats gone from the phone -----------------------------
+- runFlow:
+    when:
+      true: ${output.phase == 'withdraw'}
+    commands:
+      - launchApp # same install, data kept
+      - extendedWaitUntil:
+          visible:
+            id: today_screen
+          timeout: 20000
+      - tapOn: Profile
+- runFlow:
+    when:
+      true: ${output.phase == 'all' || output.phase == 'withdraw'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: profile_privacy_row
+          timeout: 10000
+      - tapOn:
+          id: profile_privacy_row
+      - assertVisible:
+          id: privacy_health_switch
+          checked: true
+      - tapOn:
+          id: privacy_health_switch
+      # The dialog says what is deleted; "Keep on" would leave everything.
+      - assertVisible: Turn off AI use of health details?
+      - assertVisible: '(?i).*height, weight, age and sex, and everything your coach remembers about you, are deleted.*'
+      - takeScreenshot: privacy-withdraw-dialog
+      - tapOn:
+          id: privacy_withdraw_confirm
+      - extendedWaitUntil:
+          visible:
+            id: privacy_health_switch
+            checked: false
+          timeout: 10000
+      - takeScreenshot: privacy-withdrawn
+      # Back on Profile: no body stats any more; the training answers stay.
+      - tapOn: Back
+      - extendedWaitUntil:
+          notVisible: 78 kg · 180 cm
+          timeout: 10000
+      - assertVisible: M W F S
+      - takeScreenshot: profile-after-withdraw

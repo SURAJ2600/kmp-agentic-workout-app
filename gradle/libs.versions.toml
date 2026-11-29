@@ -1,0 +1,194 @@
+# Version catalog: the ONE place every dependency/plugin version lives.
+# Modules refer to these as libs.<alias> / libs.plugins.<alias>.
+
+[versions]
+kotlin = "2.4.21"
+agp = "9.5.1"
+android-compileSdk = "37"
+android-minSdk = "26"
+compose-bom = "2026.09.00"
+activity-compose = "1.13.0"
+lifecycle = "2.11.0"
+# M06: background sync (one-time + periodic jobs that survive the app being killed)
+work = "2.12.0"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+# M07: local dates, time zones and DST-safe day boundaries (Today stats). 0.7+ uses kotlin.time.Instant.
+# Ktor 3.6 already brings 0.8.0-0.6.x-compat (same API plus the old Instant), so that is what Gradle resolves.
+datetime = "0.8.0"
+ktor = "3.6.1"
+koin = "4.2.2"
+sqldelight = "2.4.1"
+skie = "0.10.16"
+exposed = "1.6.1"
+hikari = "7.1.0"
+flyway = "13.12.2"
+postgres = "42.7.14"
+logback = "1.6.7"
+junit = "6.1.3"
+testcontainers = "2.0.5"
+jib = "3.5.4"
+logstash = "9.0"
+sentry = "8.64.0"
+# Server-side Firebase: verifies ID tokens (and App Check tokens) and revokes sessions.
+firebase-admin = "9.12.0"
+# QR code for the admin panel's two-step setup (drawn as inline SVG, no image library)
+zxing = "3.5.3"
+# Android Firebase SDKs (firebase-auth 25.0.0): the BoM picks matching versions for every Firebase library.
+firebase-bom = "35.2.0"
+sentry-kmp = "0.29.0"
+# The iOS SDK that sentry-kmp 0.29.0 is built against. Also pinned in iosApp/project.yml (SPM): bump both together.
+sentry-cocoa = "9.30.2"
+multiplatform-settings = "1.3.0"
+# Image loading for Compose (Android): memory + disk cache, so exercise photos work offline after the first view.
+coil = "3.6.3"
+openapi-generator = "7.27.0"
+# Test tooling
+kover = "0.9.11"
+turbine = "1.2.1"
+mockk = "1.14.12"
+# M10: ML Kit GenAI Prompt API (Gemini Nano on the phone). Checked on Google Maven 2026-11-26: minSdk 26 (= ours),
+# needs kotlin-stdlib 2.4.0 and coroutines 1.11.0. Beta: the API may still change.
+mlkit-genai-prompt = "1.0.0-beta5"
+robolectric = "4.18"
+# Lint / format
+spotless = "8.11.0"
+ktlint = "1.8.0"
+compose-rules = "0.6.8"
+detekt = "1.23.8"
+# detekt 1.23.x embeds this Kotlin compiler; its classpath must stay on it (not the project Kotlin).
+detekt-kotlin = "2.0.21"
+
+[libraries]
+# Kotlin / kotlinx
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+# Task.await() for Firebase's Play Services Tasks (androidApp)
+kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
+
+# Ktor client (shared)
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
+
+# Ktor server
+ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
+ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
+ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
+ktor-server-status-pages = { module = "io.ktor:ktor-server-status-pages", version.ref = "ktor" }
+ktor-server-call-id = { module = "io.ktor:ktor-server-call-id", version.ref = "ktor" }
+ktor-server-cors = { module = "io.ktor:ktor-server-cors", version.ref = "ktor" }
+ktor-server-body-limit = { module = "io.ktor:ktor-server-body-limit", version.ref = "ktor" }
+ktor-server-call-logging = { module = "io.ktor:ktor-server-call-logging", version.ref = "ktor" }
+# gzip for big JSON responses (GET /v1/catalog)
+ktor-server-compression = { module = "io.ktor:ktor-server-compression", version.ref = "ktor" }
+ktor-server-auth = { module = "io.ktor:ktor-server-auth", version.ref = "ktor" }
+ktor-server-rate-limit = { module = "io.ktor:ktor-server-rate-limit", version.ref = "ktor" }
+ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
+# Admin panel HTML: the kotlinx.html DSL, which escapes every text and attribute value
+ktor-server-html-builder = { module = "io.ktor:ktor-server-html-builder", version.ref = "ktor" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebase-admin" }
+
+# Firebase (Android app): Authentication; versions from the BoM
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
+firebase-auth = { module = "com.google.firebase:firebase-auth" }
+
+# DI
+koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }
+koin-core = { module = "io.insert-koin:koin-core" }
+koin-android = { module = "io.insert-koin:koin-android" }
+koin-androidx-compose = { module = "io.insert-koin:koin-androidx-compose" }
+koin-test = { module = "io.insert-koin:koin-test" }
+
+# Key-value settings (SharedPreferences / NSUserDefaults), non-secret values only
+multiplatform-settings = { module = "com.russhwolf:multiplatform-settings", version.ref = "multiplatform-settings" }
+multiplatform-settings-test = { module = "com.russhwolf:multiplatform-settings-test", version.ref = "multiplatform-settings" }
+
+# Local database (shared)
+sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }
+sqldelight-sqlite-driver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
+# Query.asFlow().mapToList(): observe a query as a Flow (like Room returning Flow<List<T>>)
+sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
+
+# Android UI
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+# ProcessLifecycleOwner: "the app came to the front" for the whole process (M06 sync on open)
+androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
+# WorkManager (M06 background sync) and its test helpers (TestListenableWorkerBuilder, WorkManagerTestInitHelper)
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+# Adaptive navigation: bottom bar on phones, rail on wider windows (version from the Compose BOM)
+compose-material3-adaptive-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite" }
+# List-detail layout (ListDetailPaneScaffold + its navigator) for wide windows; versions from the Compose BOM
+compose-material3-adaptive-layout = { module = "androidx.compose.material3.adaptive:adaptive-layout" }
+compose-material3-adaptive-navigation = { module = "androidx.compose.material3.adaptive:adaptive-navigation" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+# Coil downloads through Ktor (OkHttp engine), the same HTTP stack as the shared ApiClient
+coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+
+# Server database
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
+exposed-java-time = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
+# jsonb columns (kotlinx.serialization JsonElement), e.g. ops.idempotency_keys.response_body
+exposed-json = { module = "org.jetbrains.exposed:exposed-json", version.ref = "exposed" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgres" }
+logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash" }
+sentry = { module = "io.sentry:sentry", version.ref = "sentry" }
+sentry-logback = { module = "io.sentry:sentry-logback", version.ref = "sentry" }
+sentry-kmp = { module = "io.sentry:sentry-kotlin-multiplatform", version.ref = "sentry-kmp" }
+
+# Testing
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit-genai-prompt" }
+# Runs Android (and Compose UI) tests on the JVM, without an emulator
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+
+# Gradle plugins as libraries (compileOnly in build-logic convention plugins)
+kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+jib-gradle-plugin = { module = "com.google.cloud.tools:jib-gradle-plugin", version.ref = "jib" }
+kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }
+
+# Lint rule set: Compose rules for ktlint (applied via Spotless)
+compose-rules-ktlint = { module = "io.nlopez.compose.rules:ktlint", version.ref = "compose-rules" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
+skie = { id = "co.touchlab.skie", version.ref = "skie" }
+jib = { id = "com.google.cloud.tools.jib", version.ref = "jib" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }

@@ -1,0 +1,101 @@
+# M10 follow-up (coach styles): change the coach's style later from Profile › Coach.
+# A new email account with a coach called Bolt (Real coach, the default style) → the chat header says "Real coach" →
+# Profile → the Coach row reads "🦖 Bolt · Real coach" → tap → "Edit companion" (five style cards, no tone slider) →
+# Drill sergeant → its sample line in the preview → Save → back on Profile the row reads "🦖 Bolt · Drill sergeant" →
+# Companion tab → the chat header says "Drill sergeant".
+# Same local setup as companion_plan_start (e2e/mobile/scripts/companion-e2e.sh: the scripted fake model) and the V015
+# coach styles on the local server. Android, dark (the owner's speed rules).
+#   ./scripts/e2e.sh --flows companion_coach_style
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Companion - change the coach style from Profile
+tags: [companion]
+---
+- evalScript: "${output.email = 'e2e-coach-style-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: 5
+      ONLINE: "true"
+- startRecording: companion-coach-style
+
+# 1. An account with Bolt, the default style (Real coach).
+- runFlow:
+    file: subflows/companion_bolt.yaml
+    env:
+      EMAIL: ${output.email}
+- takeScreenshot: uid-coach-style-${output.uid}
+- assertVisible: Real coach
+- takeScreenshot: coach-style-chat-before
+
+# 2. Profile › Coach shows face, name and style, and opens "Edit companion".
+- tapOn:
+    id: tab_profile
+- scrollUntilVisible:
+    element:
+      id: profile_coach_row
+    direction: DOWN
+- assertVisible:
+    text: ".*🦖 Bolt · Real coach.*"
+    childOf:
+      id: profile_coach_row
+- takeScreenshot: coach-style-profile-before
+- tapOn:
+    id: profile_coach_row
+- extendedWaitUntil:
+    visible:
+      id: companion_setup_screen
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: companion_persona_coach
+    timeout: 10000
+- assertVisible: Edit companion
+- assertVisible: Coach style
+- assertNotVisible: Tough
+
+# 3. Pick Drill sergeant: its card is selected and the preview speaks its line.
+- scrollUntilVisible:
+    element:
+      id: companion_persona_drill_sergeant
+    direction: DOWN
+- tapOn:
+    id: companion_persona_drill_sergeant
+- assertVisible:
+    id: companion_persona_drill_sergeant
+    checked: true # a radio-button card: Compose's selectable(Role.RadioButton) reads as "checked"
+- scrollUntilVisible:
+    element:
+      id: companion_preview
+    direction: DOWN
+- assertVisible:
+    id: companion_preview
+    text: "🦖 Bolt: Move\\. Three more sets\\. No shortcuts\\."
+- takeScreenshot: coach-style-edit
+- scrollUntilVisible:
+    element:
+      id: companion_save
+    direction: DOWN
+- tapOn:
+    id: companion_save
+
+# 4. Back on Profile, the row reads the new style; so does the chat header.
+- extendedWaitUntil:
+    visible:
+      id: profile_coach_row
+    timeout: 15000
+- assertVisible:
+    text: ".*🦖 Bolt · Drill sergeant.*"
+    childOf:
+      id: profile_coach_row
+- takeScreenshot: coach-style-profile-after
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible:
+      id: chat_suggestion_0
+    timeout: 20000
+- assertVisible: Drill sergeant
+- assertNotVisible: Real coach
+- takeScreenshot: coach-style-chat-after
+- stopRecording

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dev builds only: the fake Google/Apple sign-in on the local Auth emulator. -->
+<resources>
+    <string name="emulator_account_title">Emulator account</string>
+    <string name="emulator_account_body">Dev build: pretend to continue with %1$s on the local Auth emulator. The same email always gives the same account.</string>
+    <string name="emulator_account_email">Email</string>
+    <string name="emulator_account_continue">Continue</string>
+    <string name="emulator_account_cancel">Cancel</string>
+    <string name="emulator_account_google">Google</string>
+    <string name="emulator_account_apple">Apple</string>
+</resources>

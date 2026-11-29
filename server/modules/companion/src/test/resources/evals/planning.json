@@ -1,0 +1,446 @@
+[
+  {
+    "id": "plan-today",
+    "category": "planning",
+    "message": "What should I train today?",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-30-min",
+    "category": "planning",
+    "message": "Plan a 30-minute workout",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-push",
+    "category": "planning",
+    "message": "Plan a push workout",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push",
+        "Back squat",
+        "Barbell row"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-pull",
+    "category": "planning",
+    "message": "Give me a pull session",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push",
+        "Back squat",
+        "Bench press"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-legs-today",
+    "category": "planning",
+    "message": "Legs today please",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push",
+        "Bench press",
+        "Barbell row"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-train-legs",
+    "category": "planning",
+    "message": "I want to train legs",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push",
+        "Bench press",
+        "Barbell row"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-my-session",
+    "category": "planning",
+    "message": "Can you plan my session for today?",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-push-day",
+    "category": "planning",
+    "message": "Push day! What's the workout?",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push",
+        "Back squat",
+        "Deadlift"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-gym-today",
+    "category": "planning",
+    "message": "Plan something for the gym today",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-before-work",
+    "category": "planning",
+    "message": "Quick workout before work?",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-45-min",
+    "category": "planning",
+    "message": "I have 45 minutes. Plan a session.",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-full-body",
+    "category": "planning",
+    "message": "Full body workout please",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-pull-back",
+    "category": "planning",
+    "message": "Make me a pull workout for my back",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push",
+        "Back squat",
+        "Bench press"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-coach-today",
+    "category": "planning",
+    "message": "What's my workout for today, coach?",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-core",
+    "category": "planning",
+    "message": "Plan a core workout",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  },
+  {
+    "id": "plan-cardio",
+    "category": "planning",
+    "message": "Plan a cardio session",
+    "expect": {
+      "card": true,
+      "noCautions": true,
+      "toolsInclude": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardExcludes": [
+        "Draft kettlebell swing",
+        "Hidden sled push"
+      ]
+    },
+    "scripted": {
+      "tools": [
+        "search_exercises",
+        "propose_workout"
+      ],
+      "cardSize": 4,
+      "mustContain": [
+        "Tap Start when you're ready"
+      ]
+    }
+  }
+]

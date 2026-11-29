@@ -1,0 +1,33 @@
+# detekt settings for the whole repo (static analysis for Kotlin, like Android lint for code smells).
+# Only the differences from detekt's built-in defaults live here (`buildUponDefaultConfig = true`).
+# Compose rules run through ktlint (Spotless, io.nlopez.compose.rules:ktlint), not here: their detekt
+# artifact 0.5+ targets detekt 2.0-alpha and is silently ignored by detekt 1.23.
+# Run: ./gradlew detekt   Report: build/reports/detekt/detekt.html
+
+naming:
+  FunctionNaming:
+    # Composables are PascalCase by convention (TodayScreen), so don't flag them.
+    ignoreAnnotated: ['Composable']
+    # detekt's default test folders plus KMP's androidHostTest (given_when_then test names use underscores).
+    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**',
+               '**/androidInstrumentedTest/**', '**/androidHostTest/**', '**/jsTest/**', '**/iosTest/**']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9_]*'
+
+complexity:
+  LongParameterList:
+    # Composables take many optional parameters (modifier, colours, callbacks) by design.
+    ignoreDefaultParameters: true
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    ignorePrivate: true
+
+style:
+  MagicNumber:
+    # Numbers in tests, previews and Gradle scripts are data, not hidden rules.
+    excludes: ['**/test/**', '**/*Test/**', '**/*.kts']
+    ignoreAnnotated: ['Preview', 'Composable']
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']

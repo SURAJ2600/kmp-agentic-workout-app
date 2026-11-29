@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Athlete pictogram "Core" from docs/design/design-system.html (symbol #pg-core). Tinted by Compose with the split colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:pathData="M14 24H28"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M32 24H41"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15 28V35"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15 39H24"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M44 28V38"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M2.5,22a4.5,4.5 0,1 0,9,0a4.5,4.5 0,1 0,-9,0Z"
+        android:fillColor="@android:color/white" />
+</vector>

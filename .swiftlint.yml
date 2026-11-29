@@ -1,0 +1,23 @@
+# SwiftLint (static analysis for Swift). Run from repo root: swiftlint --strict
+# Formatting (spacing, wrapping) is SwiftFormat's job (.swiftformat); SwiftLint checks code smells.
+included:
+  - iosApp
+excluded:
+  - iosApp/build.noindex
+  - iosApp/iosApp.xcodeproj
+  - iosApp/iosApp/**/*.generated.swift
+
+opt_in_rules:
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - sorted_imports
+
+disabled_rules:
+  - trailing_comma # SwiftFormat decides commas
+
+line_length:
+  warning: 120
+  error: 160
+  ignores_comments: true

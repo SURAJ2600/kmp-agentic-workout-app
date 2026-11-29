@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Extra Info.plist keys. Xcode merges these with the generated ones (GENERATE_INFOPLIST_FILE = YES).
+     AppEnvironment, ApiBaseUrl, SentryDsn, FirebaseProjectId and AuthEmulatorHost come from Config/<Env>.xcconfig (read by AppEnvironment+Bundle.swift);
+     NSAllowsLocalNetworking permits plain-http calls to localhost, in Dev builds only: this file is run through
+     the C preprocessor (INFOPLIST_PREPROCESS); only Config/Dev.xcconfig sets the flag used in the #ifdef below.
+     UIAppFonts registers the bundled Archivo fonts (iosApp/Fonts, see third_party/fonts/README.md).
+     M06: BGTaskSchedulerPermittedIdentifiers + UIBackgroundModes/fetch let iOS wake the app now and then for a sync
+     (Sync/IosBackgroundSync.swift; the id must match IosBackgroundSync.taskId). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>AppEnvironment</key>
+    <string>$(APP_ENV)</string>
+    <key>ApiBaseUrl</key>
+    <string>$(API_BASE_URL)</string>
+    <key>SentryDsn</key>
+    <string>$(SENTRY_DSN)</string>
+    <key>FirebaseProjectId</key>
+    <string>$(FIREBASE_PROJECT_ID)</string>
+    <key>AuthEmulatorHost</key>
+    <string>$(AUTH_EMULATOR_HOST)</string>
+    <key>UIAppFonts</key>
+    <array>
+        <string>Archivo-Bold.ttf</string>
+        <string>Archivo-SemiBold.ttf</string>
+        <string>ArchivoCondensed-Bold.ttf</string>
+    </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>app.repcoach.sync</string>
+    </array>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>fetch</string>
+    </array>
+#ifdef YB_ALLOW_LOCAL_NETWORKING
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+#endif
+</dict>
+</plist>

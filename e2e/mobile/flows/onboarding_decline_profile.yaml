@@ -1,0 +1,114 @@
+# M04: a guest answers questions 1–4 and says "Not now" to the health consent → Today straight away (no injury or
+# body questions); the server keeps the training answers and a health_ai=false row, and no health data
+# (assert-profile.sh <uid> declined). Then Profile › Account: Appearance Light (screenshot) → back to System, Units
+# kg → lb (stored on the server too), and Body stats opens the health-consent screen instead of the form; Back returns.
+# The user id travels out in a screenshot name, uid-onboarding-declined-<uid>.png (scripts/e2e.sh and
+# e2e/mobile/scripts/onboarding-e2e.sh check the database with it).
+# Needs the local stack (./scripts/dev-up.sh). Android, dark (the owner's speed rules).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Onboarding - guest declines health consent, then Profile settings
+tags: [onboarding]
+---
+- runFlow: subflows/fresh_launch.yaml
+- tapOn:
+    id: welcome_next
+- tapOn:
+    id: welcome_next
+- tapOn:
+    id: welcome_get_started
+
+# Q1–Q4
+- extendedWaitUntil:
+    visible:
+      id: onboarding_option_lose_fat
+    timeout: 20000
+- tapOn:
+    id: onboarding_option_lose_fat
+- tapOn:
+    id: onboarding_continue
+- tapOn:
+    id: onboarding_option_new
+- tapOn:
+    id: onboarding_continue
+- repeat:
+    times: 3
+    commands:
+      - tapOn: More days
+- assertVisible: '^3$'
+- tapOn:
+    id: onboarding_length_chip_45
+- tapOn:
+    id: onboarding_continue
+- tapOn:
+    id: onboarding_option_home_dumbbells
+- tapOn:
+    id: onboarding_continue
+
+# Health consent → "Not now": setup ends here, straight to Today.
+- extendedWaitUntil:
+    visible:
+      id: health_consent_not_now
+    timeout: 10000
+- tapOn:
+    id: health_consent_not_now
+- runFlow: subflows/server_version.yaml
+- assertNotVisible:
+    id: onboarding_screen
+- takeScreenshot: declined-today
+
+# Profile: training answers are there, body stats are off.
+- tapOn: Profile
+- extendedWaitUntil:
+    visible:
+      id: profile_account_row
+    timeout: 10000
+- assertNotVisible: '.*\d+ (kg|lb) · .*'
+- takeScreenshot: declined-profile
+- runFlow: subflows/read_uid.yaml
+- takeScreenshot: uid-onboarding-declined-${output.uid}
+
+# Appearance: Light (the screen turns light) → System (dark again: the emulator is in dark mode).
+- tapOn:
+    id: account_appearance_light
+- assertVisible:
+    id: account_appearance_light
+    checked: true
+- takeScreenshot: account-appearance-light
+- tapOn:
+    id: account_appearance_system
+- assertVisible:
+    id: account_appearance_system
+    checked: true
+- takeScreenshot: account-appearance-system
+
+# Units: kg then lb (the US-locale emulator starts in lb, so go through kg to prove the switch is saved).
+- tapOn:
+    id: account_units_kg
+- assertVisible:
+    id: account_units_kg
+    checked: true
+- tapOn:
+    id: account_units_lb
+- assertVisible:
+    id: account_units_lb
+    checked: true
+- takeScreenshot: account-units-lb
+
+# Body stats without health consent → the consent screen, not the form; Back returns to Account.
+- tapOn:
+    id: account_body_stats
+- extendedWaitUntil:
+    visible:
+      id: health_consent_screen
+    timeout: 10000
+- assertVisible:
+    id: health_consent_agree
+    enabled: false
+- takeScreenshot: account-body-stats-consent
+- tapOn: Back
+- extendedWaitUntil:
+    visible:
+      id: account_body_stats
+    timeout: 10000
+- assertNotVisible:
+    id: health_consent_screen

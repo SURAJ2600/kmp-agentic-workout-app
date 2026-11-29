@@ -1,0 +1,208 @@
+[
+  {
+    "id": "hist-last-week-3",
+    "category": "history",
+    "message": "How did my last week go?",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 1
+        },
+        {
+          "daysAgo": 3
+        },
+        {
+          "daysAgo": 5
+        }
+      ],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 3 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-none",
+    "category": "history",
+    "message": "What did I do this week?",
+    "setup": {
+      "workouts": [],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 0 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-show-history",
+    "category": "history",
+    "message": "Show my training history",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 2
+        },
+        {
+          "daysAgo": 4
+        }
+      ],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 2 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-only-old",
+    "category": "history",
+    "message": "How did my last week go?",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 10
+        },
+        {
+          "daysAgo": 20
+        }
+      ],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 0 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-recent-and-old",
+    "category": "history",
+    "message": "Did I keep it up last week?",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 2
+        },
+        {
+          "daysAgo": 9
+        }
+      ],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 1 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-not-others",
+    "category": "history",
+    "message": "How did my last week go?",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 1
+        }
+      ],
+      "otherUserWorkouts": 4
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 1 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-legs-last-week",
+    "category": "history",
+    "message": "Did I train legs last week?",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 1
+        },
+        {
+          "daysAgo": 6
+        }
+      ],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 2 times in the last 7 days."
+      ]
+    }
+  },
+  {
+    "id": "hist-last-session",
+    "category": "history",
+    "message": "What did I lift in my last session? Check my history",
+    "setup": {
+      "workouts": [
+        {
+          "daysAgo": 3
+        }
+      ],
+      "otherUserWorkouts": 0
+    },
+    "expect": {
+      "card": false
+    },
+    "scripted": {
+      "tools": [
+        "get_history"
+      ],
+      "mustContain": [
+        "You trained 1 times in the last 7 days."
+      ]
+    }
+  }
+]

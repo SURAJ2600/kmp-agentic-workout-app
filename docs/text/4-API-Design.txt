@@ -1,0 +1,1457 @@
+
+=== PAGE 1 ===
+Intelligent Workout Logger — API Design
+Nov 16, 2026 · ​the owner · Companion to the PRD, System Design, Database Design
+and DevOps plan
+Overview
+This document defines the HTTP API between the iOS and Android apps and the backend,
+plus the public endpoints used by the landing page and email links, the webhooks from
+RevenueCat and Resend, and the worker's internal job endpoints. The machine-readable
+contract is an OpenAPI 3.1 file ( openapi.yaml , 54 operations, 64 schemas), validated and
+delivered alongside this document.
+Scope
+Base URLs
+In this API
+Not in this API
+Mobile API ( /v1/... ) used by both apps
+Admin panel pages (server-rendered HTML;
+routes listed at the end for reference)
+Public endpoints: waitlist, unsubscribe,
+health
+Firebase Authentication, App Check and
+Cloud Messaging APIs (called by Google's
+SDKs)
+Webhooks: RevenueCat, Resend
+RevenueCat SDK purchase calls (made on
+the phone)
+Internal worker endpoints for Cloud
+Scheduler and Cloud Tasks
+Calls the backend makes out to OpenRouter,
+Resend and RevenueCat
+Environment
+Base URL
+How the app gets it
+Production
+The API service's Cloud Run URL at
+launch; https://api.<domain> later
+Firebase Remote Config key
+api_base_url (compiled-in
+fallback)
+Staging
+The staging API service's Cloud Run
+URL
+Remote Config in the staging
+Firebase project
+Intelligent Workout Logger — API Design
+Page 1 of 29
+
+=== PAGE 2 ===
+Design principles
+Contract first. openapi.yaml is the source of truth. Server routes and the shared
+Kotlin models must match it; CI checks both (see Versioning).
+The phone owns training data; the server owns money and access. Workouts are
+written locally and synced; access, credits and billing are decided only by the server.
+Every write is safe to retry. Client-generated IDs, Idempotency-Key and change IDs
+make retries harmless on flaky gym connections.
+One error shape. Apps branch on a stable error.code , never on message text.
+Small, predictable payloads. Sync is delta-based; the catalog is versioned with ETags;
+chat streams token by token.
+Conventions
+Request headers
+Environment
+Base URL
+How the app gets it
+Local
+http://localhost:8080 (iOS
+simulator), http://10.0.2.2:8080
+(Android emulator)
+dev build flavor
+Header
+Required
+Purpose
+Authorization: Bearer
+<Firebase ID token>
+All /v1 endpoints except
+config, help, password
+reset and waitlist
+Identifies the user (guest
+or linked)
+X-Firebase-AppCheck:
+<token>
+All /v1 endpoints except
+waitlist
+Proves the request comes
+from the genuine app
+Idempotency-Key: <uuid>
+Writes marked in the spec
+Safe retries; response
+replayed for 24 hours
+X-Client-Version: 1.0.3
+All app requests
+Minimum-version checks,
+logs
+X-Platform: ios or android
+All app requests
+Logs, config
+Intelligent Workout Logger — API Design
+Page 2 of 29
+
+=== PAGE 3 ===
+Payload rules
+Header
+Required
+Purpose
+Accept-Language: en-MY
+Optional
+Future localization of
+server text
+Content-Type:
+application/json
+All JSON bodies
+—
+Rule
+Example
+JSON field names in camelCase
+weightKg , startedAt
+IDs are UUIDv7 strings, except the user ID
+(Firebase user ID)
+"id": "0193f2c4-..."
+Records created on the phone carry phone-
+generated IDs
+Workouts, sets, chat messages
+Times are RFC 3339 in UTC; local times only
+where stated
+"startedAt": "2026-11-16T10:02:11Z" ,
+"quietStartLocal": "22:00"
+Weight is always kilograms; the unit setting
+is display only
+"weightKg": 62.5
+Absent and null mean the same for
+optional fields; send null to clear
+"notes": null
+Enums are lowercase snake_case strings;
+apps treat unknown values as "other"
+"kind": "working"
+No money amounts reach the apps; prices
+come from the stores
+—
+Lists come wrapped in an object
+( {"items": [...]} ) so fields can be
+added later
+—
+Intelligent Workout Logger — API Design
+Page 3 of 29
+
+=== PAGE 4 ===
+Authentication and security
+Security schemes (as named in the spec)
+App start sequence
+1. GET /v1/config (App Check only) → minimum version, kill switches, flags. If
+updateRequired , show the update screen and stop.
+2. Firebase SDK signs in (anonymous on first launch) and returns an ID token.
+3. POST /v1/me with time zone and locale → creates or updates the user; returns user,
+profile, companion and access in one response.
+4. POST /v1/me/devices with the install ID and push token.
+5. GET /v1/catalog?since=<local version> and GET /v1/sync/pull?since=
+<cursor> in parallel.
+6. After linking a guest to Apple, Google or email, call POST /v1/me again so the server
+stores the provider and email.
+Scheme
+Used by
+How it's checked
+firebaseIdToken
+Apps
+Firebase Admin SDK verifies signature,
+expiry, audience; revocation checked on
+export, delete and billing sync
+appCheck
+Apps
+Firebase Admin SDK verifies the App
+Check token (monitoring mode in beta,
+enforced at launch)
+revenueCatWebhook
+RevenueCat
+Shared secret in Authorization ,
+constant-time comparison
+resendSignature
+Resend
+Svix signature headers verified with the
+webhook secret
+googleOidc
+Cloud Scheduler, Cloud
+Tasks
+Google-signed identity token for the
+scheduler or tasks service account; the
+worker refuses unauthenticated calls
+Intelligent Workout Logger — API Design
+Page 4 of 29
+
+=== PAGE 5 ===
+Ownership rule
+Every resource is scoped to the caller. Asking for another user's message, memory, import
+or card returns 404 not_found , never 403 , so IDs can't be probed.
+Errors
+Every error response has the same body; requestId is also returned in the X-Request-
+Id header and is what support asks for.
+{
+  "error": {
+    "code": "credits_exhausted",
+    "message": "Daily credits used",
+    "requestId": "b7f3c1e2a9",
+    "details": { "resetsAt": "2026-11-16T16:00:00Z" }
+  }
+}
+Code
+HTTP
+Meaning
+What the app does
+validation_failed
+400
+Invalid input;
+details.fields names
+each bad field
+Show field errors;
+never retry unchanged
+unauthenticated
+401
+Missing, expired or revoked
+ID token
+Refresh the token
+once, then sign in again
+app_check_failed
+401
+App Check token missing or
+invalid
+Refresh App Check
+token once; otherwise
+show a generic error
+forbidden
+403
+Not allowed for this account
+(e.g. blocked)
+Show account-blocked
+screen
+guest_not_allowed
+403
+Action needs a linked
+account (purchases)
+Show the save-your-
+progress sheet
+consent_required
+403
+Health-data consent missing
+for the companion
+Show the consent
+screen
+turnstile_failed
+403
+Bot check failed on the
+waitlist
+Ask the visitor to retry
+Intelligent Workout Logger — API Design
+Page 5 of 29
+
+=== PAGE 6 ===
+Inside a chat stream, the same codes arrive as an error event instead of an HTTP status,
+because the 200 status has already been sent.
+Code
+HTTP
+Meaning
+What the app does
+not_found
+404
+Missing or not owned by the
+caller
+Remove stale item
+from the UI
+conflict
+409
+State doesn't allow this (e.g.
+card already saved)
+Refresh the item
+subscription_required
+402
+No companion access
+Show the paywall
+credits_exhausted
+402
+Daily credits used;
+details.resetsAt
+Show the reset time;
+logger keeps working
+payload_too_large
+413
+Over a size limit (sync batch
+> 500)
+Split and retry
+upgrade_required
+426
+App version below the
+minimum
+Show the update
+screen
+rate_limited
+429
+Too many requests; Retry-
+After header
+Wait and retry
+companion_paused
+503
+Kill switch on
+Show "taking a short
+break"
+model_unavailable
+503
+Primary and fallback models
+failed
+Offer retry; user isn't
+charged
+billing_unavailable
+502
+RevenueCat unreachable
+during billing sync
+Keep cached access;
+retry with backoff
+internal
+500
+Unexpected error
+Retry with backoff;
+show request ID on
+repeat
+Intelligent Workout Logger — API Design
+Page 6 of 29
+
+=== PAGE 7 ===
+Idempotency, pagination, rate limits and caching
+Safe retries
+Pagination
+Cursor-based: send cursor from the previous page's nextCursor , with limit (default
+30, max 100). Cursors are opaque strings; don't parse them. Sync and catalog use numeric
+versions instead ( since ).
+Rate limits (per user unless stated)
+Mechanism
+Where
+Behavior
+Idempotency-Key
+header
+Account deletion, export, imports,
+card confirm
+Same key within 24 hours
+returns the stored response
+without repeating the action;
+same key with a different body
+returns 409 conflict
+changeId per sync
+change
+POST /v1/sync/push
+Already-applied changes
+come back in skipped ; the
+app drops them from its
+outbox
+Client message id
+POST /v1/companion/messages
+Resending an id returns the
+stored reply and is never
+charged twice
+Event IDs
+Both webhooks
+Duplicates are acknowledged
+and ignored
+Scope
+Limit
+All authenticated requests
+60 per minute
+Companion messages
+10 per minute (plus the daily credit ceiling)
+Photo upload URLs
+10 per hour
+Exports
+1 per 24 hours
+Intelligent Workout Logger — API Design
+Page 7 of 29
+
+=== PAGE 8 ===
+Exceeding a limit returns 429 rate_limited with Retry-After in seconds.
+Caching
+GET /v1/catalog returns an ETag ; send If-None-Match to get 304 when nothing
+changed.
+GET /v1/help?since=<version> returns 304 if the help version hasn't moved.
+GET /v1/access may be cached by the app for up to 24 hours as a fallback when the
+API is unreachable, never as a substitute for a live check before chatting.
+All other responses are Cache-Control: no-store .
+Endpoint catalog
+All 54 operations, generated from openapi.yaml . "token" = Firebase ID token; "App
+Check" = App Check token.
+Scope
+Limit
+Verification emails
+3 per hour
+Password reset (per email and per device)
+3 per hour
+Waitlist (per IP)
+5 per hour
+Area
+Method and path
+Purpose
+Auth
+Meta
+GET /healthz
+Liveness check
+none
+Meta
+GET /v1/config
+App start configuration
+App Check
+Account
+GET /v1/me
+Current user, profile,
+companion and access
+token + App
+Check
+Account
+POST /v1/me
+Create or update the
+user record after sign-in
+token + App
+Check
+Account
+PATCH /v1/me
+Update account
+settings
+token + App
+Check
+Account
+DELETE /v1/me
+Request account
+deletion
+token + App
+Check
+Account
+PATCH /v1/me/profile
+Save onboarding
+answers and body stats
+token + App
+Check
+Intelligent Workout Logger — API Design
+Page 8 of 29
+
+=== PAGE 9 ===
+Area
+Method and path
+Purpose
+Auth
+Account
+GET /v1/me/consents
+Current consent state
+per kind
+token + App
+Check
+Account
+PUT /v1/me/consents
+Record consent choices
+token + App
+Check
+Account
+POST /v1/me/devices
+Register or refresh this
+device and its push
+token
+token + App
+Check
+Account
+DELETE /v1/me/devices/{deviceId}
+Remove a device (sign-
+out on that device)
+token + App
+Check
+Account
+GET /v1/me/notification-settings
+Push notification
+preferences
+token + App
+Check
+Account
+PUT /v1/me/notification-settings
+Change push
+notification
+preferences
+token + App
+Check
+Account
+POST /v1/me/export
+Request a data export
+token + App
+Check
+Account
+GET /v1/me/data-requests
+Status of export and
+deletion requests
+token + App
+Check
+Email
+GET /v1/me/email-preferences
+Marketing email
+preferences
+token + App
+Check
+Email
+PUT /v1/me/email-preferences
+Turn product news and
+tips on or off
+token + App
+Check
+Email
+POST /v1/me/email/verification
+Send or resend the
+verification email
+token + App
+Check
+Email
+POST /v1/auth/password-reset
+Request a password-
+reset email (signed out)
+App Check
+Email
+GET /email/unsubscribe
+Unsubscribe page
+opened from an email
+link
+none (signed
+token)
+Email
+POST /email/unsubscribe
+One-click unsubscribe
+none (signed
+token)
+Growth
+POST /v1/me/acquisition
+Record where the user
+came from (first launch
+only)
+token + App
+Check
+Growth
+POST /v1/waitlist
+Join the waitlist from
+the landing page
+none
+(Turnstile)
+Intelligent Workout Logger — API Design
+Page 9 of 29
+
+=== PAGE 10 ===
+Area
+Method and path
+Purpose
+Auth
+Growth
+GET /v1/waitlist/confirm
+Confirm a waitlist email
+none (signed
+token)
+Catalog
+GET /v1/catalog
+Exercise and program
+changes since a catalog
+version
+token + App
+Check
+Sync
+POST /v1/sync/push
+Upload outbox changes
+token + App
+Check
+Sync
+GET /v1/sync/pull
+Download the user's
+changes since a cursor
+token + App
+Check
+Imports
+POST /v1/imports
+Start a Hevy, Strong or
+CSV import and get an
+upload URL
+token + App
+Check
+Imports
+GET /v1/imports/{importId}
+Import status and
+unmatched exercise
+names
+token + App
+Check
+Imports
+POST /v1/imports/{importId}/complete
+File uploaded; parsing
+starts
+token + App
+Check
+Imports
+PUT /v1/imports/{importId}/matches
+Choose exercises for
+unmatched names (or
+skip them)
+token + App
+Check
+Imports
+POST /v1/imports/{importId}/confirm
+Write the imported
+workouts into history
+token + App
+Check
+Access
+GET /v1/access
+Companion access, plan
+and today's credits
+token + App
+Check
+Access
+POST /v1/billing/sync
+Refresh subscription
+state after a purchase
+or restore
+token + App
+Check
+Companion
+GET /v1/companion
+The user's companion
+token + App
+Check
+Companion
+PUT /v1/companion
+Create or edit the
+companion
+token + App
+Check
+Companion
+GET /v1/companion/personas
+Persona presets to
+choose from
+token + App
+Check
+Companion
+GET /v1/companion/messages
+Chat history, newest
+first
+token + App
+Check
+Intelligent Workout Logger — API Design
+Page 10 of 29
+
+=== PAGE 11 ===
+Area
+Method and path
+Purpose
+Auth
+Companion
+POST /v1/companion/messages
+Send a message; reply
+streams back as server-
+sent events
+token + App
+Check
+Companion
+GET /v1/companion/messages/{messageId}
+One message and its
+reply
+token + App
+Check
+Companion
+POST
+/v1/companion/messages/{messageId}/report
+Report a companion
+reply
+token + App
+Check
+Companion
+POST /v1/companion/photos
+Signed URL to upload a
+gym photo
+token + App
+Check
+Companion
+POST /v1/companion/cards/{cardId}/confirm
+Save a proposed log or
+start a proposed
+workout
+token + App
+Check
+Companion
+POST /v1/companion/cards/{cardId}/dismiss
+Dismiss a proposed
+card
+token + App
+Check
+Memories
+GET /v1/memories
+What the companion
+remembers
+token + App
+Check
+Memories
+DELETE /v1/memories
+Delete every memory
+token + App
+Check
+Memories
+PATCH /v1/memories/{memoryId}
+Edit a memory
+token + App
+Check
+Memories
+DELETE /v1/memories/{memoryId}
+Delete a memory
+token + App
+Check
+Memories
+POST /v1/memories/{memoryId}/undo
+Undo the companion's
+last change (chat chip)
+token + App
+Check
+Help
+GET /v1/help
+Help articles
+App Check
+Webhooks
+POST /webhooks/revenuecat
+RevenueCat
+subscription events
+webhook
+secret
+Webhooks
+POST /webhooks/email
+Resend delivery events
+Svix
+signature
+Internal
+POST /internal/jobs/{job}
+Run a scheduled job
+(worker only)
+Google OIDC
+Internal
+POST /internal/tasks/{queue}
+Handle one Cloud Task
+(worker only)
+Google OIDC
+Intelligent Workout Logger — API Design
+Page 11 of 29
+
+=== PAGE 12 ===
+Account and app start
+GET /v1/config
+{
+  "minAppVersion": { "ios": "1.0.0", "android": "1.0.0" },
+  "updateRequired": false,
+  "killSwitches": { "companion": false, "photo": false },
+  "flags": { "<flagName>": true },
+  "helpVersion": 7,
+  "catalogVersion": 42,
+  "dailyCredits": "<n>",      // [redacted: business detail]
+  "trialDailyCredits": "<n>",
+  "links": { "terms": "https://<domain>/terms", "privacy": 
+"https://<domain>/privacy", "support": "https://<domain>/support" }
+}
+POST /v1/me
+Called after every sign-in or account link. Returns 201 the first time, 200 afterwards,
+with everything the app needs to render the Today tab.
+// request
+{ "timezone": "Asia/Kuala_Lumpur", "locale": "en-MY", "country": "MY", 
+"units": "kg" }
+// response
+{
+  "user": { "id": "fb_9aQ...", "email": null, "authProvider": "anonymous", 
+"timezone": "Asia/Kuala_Lumpur",
+            "units": "kg", "status": "active", "createdAt": "2026-11-
+16T10:00:00Z" },
+  "profile": { "goal": null, "experience": null, "onboardingCompletedAt": 
+null },
+  "companion": null,
+  "access": { "state": "none", "source": "none", "showPaywall": true, 
+"consentRequired": true, "isGuest": true,
+              "plan": null, "willRenew": false,
+              "credits": { "dailyAllowance": 0, "usedToday": 0, 
+"remainingToday": 0, "resetsAt": "2026-11-16T16:00:00Z" } }
+}
+Intelligent Workout Logger — API Design
+Page 12 of 29
+
+=== PAGE 13 ===
+Other account endpoints
+Catalog, sync and imports
+GET /v1/catalog?since={version}
+First launch uses the catalog bundled in the app, then asks for changes since that version.
+The response lists exercises and programs published or hidden after since ; hidden rows
+tell the app to remove them from the library (old workouts keep their reference). 304
+Endpoint
+Notes
+PATCH /v1/me
+Display name, time zone (a change affects
+credit days at most once per 24 hours), units
+PATCH /v1/me/profile
+Onboarding answers and body stats; sending
+onboardingCompletedAt marks onboarding
+done. Injuries from the onboarding body map
+go in the write-only injuries array; the server
+saves each as an injury memory (source
+onboarding)
+GET / PUT /v1/me/consents
+Each change is a new history row; withdrawing
+health_ai disables the companion and deletes
+health memories
+POST /v1/me/devices
+Sends a random install ID (the server keeps only
+its hash), push token and versions; call on every
+app start and when the push token changes
+DELETE /v1/me/devices/{id}
+On sign-out, so pushes stop
+GET / PUT /v1/me/notification-
+settings
+Per-type switches and quiet hours in local time
+POST /v1/me/export
+202 with a DataRequest ; an email with a 7-day
+link follows
+DELETE /v1/me
+202 with a DataRequest whose dueAt is 30
+days out; sessions are revoked immediately
+GET /v1/me/data-requests
+Status of exports and deletions for the Profile
+screen
+Intelligent Workout Logger — API Design
+Page 13 of 29
+
+=== PAGE 14 ===
+with the ETag when nothing changed.
+Sync
+The phone's database is the source of truth; these two endpoints move changes in both
+directions.
+Push — up to 500 outbox changes per request, applied in one transaction:
+// POST /v1/sync/push
+{
+  "changes": [
+    { "changeId": "0193...a1", "entity": "workout",
+      "record": { "id": "0193...w1", "startedAt": "2026-11-16T10:02:11Z", 
+"endedAt": null,
+                  "source": "program", "programId": "0192...p7", "updatedAt": 
+"2026-11-16T10:02:11Z", "deleted": false } },
+    { "changeId": "0193...a2", "entity": "set",
+      "record": { "id": "0193...s1", "workoutExerciseId": "0193...e1", 
+"position": 0, "kind": "working",
+                  "reps": 8, "weightKg": 60, "completedAt": "2026-11-
+16T10:09:40Z", "isPr": false,
+                  "updatedAt": "2026-11-16T10:09:40Z", "deleted": false } }
+  ]
+}
+// 200
+{ "applied": ["0193...a1", "0193...a2"], "skipped": [], "rejected": [] }
+Rules: parents before children within a batch; deleted: true is how rows are removed; a
+row owned by another user is rejected with not_found ; last write wins per row.
+Pull — everything changed since the cursor, grouped by table:
+// GET /v1/sync/pull?since=10450&limit=500
+{
+  "cursor": 10512, "hasMore": false, "fullResyncRequired": false,
+  "workouts": [ ... ], "workoutExercises": [ ... ], "sets": [ ... ],
+  "personalRecords": [ ... ], "userExerciseSettings": [ ... ]
+}
+Keep pulling while hasMore is true. If fullResyncRequired is true (the cursor is older
+than the 90-day tombstone window), clear synced tables and pull from since=0 .
+Intelligent Workout Logger — API Design
+Page 14 of 29
+
+=== PAGE 15 ===
+When the app syncs: on start, a few seconds after a local change when online, after
+finishing a workout, and in background tasks. Push always runs before pull.
+Imports (Hevy, Strong, CSV)
+1. POST /v1/imports with source, file name and type → import record and a signed
+uploadUrl (HTTP PUT, max 20 MB, valid 15 minutes).
+2. Upload the file to uploadUrl .
+3. POST /v1/imports/{id}/complete → parsing starts ( 202 ).
+4. Poll GET /v1/imports/{id} until status is needs_review or done .
+5. If needs_review : show unmatched names with suggestions; send choices with PUT
+/v1/imports/{id}/matches ( exerciseId: null skips a name).
+6. POST /v1/imports/{id}/confirm → workouts are written server-side; they reach the
+phone through the next sync pull.
+Access and billing
+The server alone decides companion access. The app uses RevenueCat only to show
+localized prices and to make the purchase.
+GET /v1/access
+{
+  "state": "trial",
+  "source": "store",
+  "showPaywall": false,
+  "consentRequired": false,
+  "isGuest": false,
+  "plan": { "productId": "<product id>", "period": "<ISO period>", "store": 
+"app_store" },
+  "periodEndAt": "2026-11-23T10:00:00Z",
+  "willRenew": true,
+  "grantEndsAt": null,
+  "credits": { "dailyAllowance": "<n>", "usedToday": "<n>", "remainingToday": "<n>", 
+"resetsAt": "2026-11-16T16:00:00Z" },
+  "checkedAt": "2026-11-16T10:20:00Z"
+}
+Intelligent Workout Logger — API Design
+Page 15 of 29
+
+=== PAGE 16 ===
+Purchase flow
+1. The user must have a linked account; guests get 403 guest_not_allowed and the
+app shows the save-your-progress sheet first.
+2. App shows the paywall from the RevenueCat offering and buys through the store.
+3. On success (or Restore Purchases), the app calls POST /v1/billing/sync .
+4. The server fetches the subscriber from RevenueCat, recomputes access, and returns
+the new Access .
+5. The RevenueCat webhook arrives separately and makes the same change; whichever
+is first wins, the second changes nothing.
+6. If RevenueCat is unreachable, 502 billing_unavailable : the app keeps showing
+"Activating…" and retries with backoff; the webhook will usually complete it anyway.
+Companion
+All companion endpoints need companion access ( 402 otherwise) and the health_ai
+consent ( 403 consent_required otherwise), except reading history and personas.
+state
+Meaning
+Companion
+none
+No subscription or grant
+Paywall
+trial
+Store free trial
+On
+active
+Paid and renewing
+On
+cancelled_active
+Cancelled, access until periodEndAt
+On
+grace
+Store grace period after a failed payment
+On, with payment
+banner
+billing_issue
+Payment failed, no grace
+Paywall with "fix
+payment"
+grant
+Cohort or manual free access until
+grantEndsAt
+On
+paused
+Companion kill switch on
+Paused message, no
+paywall
+blocked
+Account blocked
+Off
+Intelligent Workout Logger — API Design
+Page 16 of 29
+
+=== PAGE 17 ===
+Setup
+1. GET /v1/companion/personas → presets (Coach, Hype friend, Calm mentor, Drill
+sergeant) with sample lines.
+2. PUT /v1/companion with name , emoji , personaPresetId , tone (0 gentle – 100
+tough). The same call edits it later.
+Sending a message
+// POST /v1/companion/messages
+{
+  "id": "0193...m1",
+  "kind": "chat",
+  "content": "What should I train today? My knee is a bit sore.",
+  "photoId": null,
+  "context": null
+}
+The response is 200 with Content-Type: text/event-stream . Each event is a name and
+one JSON line:
+Intelligent Workout Logger — API Design
+Page 17 of 29
+
+=== PAGE 18 ===
+event: delta
+data: {"text":"Pull day today — you trained legs yesterday and "}
+event: delta
+data: {"text":"I'll keep your knee out of it."}
+event: card
+data: {"card":
+{"type":"memory","id":"0193...c1","memoryId":"0193...k1","action":"created","
+text":"Knee sore (Nov 16)","category":"injury","undone":false}}
+event: card
+data: {"card":{"type":"plan","id":"0193...c2","title":"Pull 
+day","status":"proposed","estimatedMinutes":50,"exercises":
+[{"exerciseId":"0192...x1","sets":4,"repMin":6,"repMax":10,"restSeconds":120,
+"caution":null}]}}
+event: credits
+data: {"remainingToday":35,"resetsAt":"2026-11-16T16:00:00Z"}
+event: done
+data: {"messageId":"0193...r1","creditsCharged":3}
+Before streaming starts, problems are normal HTTP errors ( 402 , 403 , 429 , 503 ). Once
+streaming has started, they arrive as an error event.
+Event
+Data
+When
+delta
+{text}
+Each piece of reply text, in order
+card
+{card} — a plan , log or
+memory card
+When the companion proposes something
+or saves a memory
+credits
+{remainingToday, resetsAt}
+Once, after charging
+done
+{messageId, creditsCharged}
+Last event on success
+error
+{code, message, resetsAt?}
+Last event on failure (e.g.
+model_unavailable ,
+credits_exhausted )
+Intelligent Workout Logger — API Design
+Page 18 of 29
+
+=== PAGE 19 ===
+Dropped connection: don't resend. Call GET /v1/companion/messages/{id} with the
+same client id ; it returns the user message and the finished reply (or status:
+streaming if still in progress — poll again). Resending the same id also returns the
+stored reply and never charges twice.
+Inside a workout
+The mic and "Ask coach" buttons send normal messages with context :
+Cards
+Workouts created by confirming a card are written on the server and arrive on every
+device through sync pull; the response's workoutId lets the app open it right away.
+Confirming twice returns 409 conflict (or the stored response with the same
+Idempotency-Key ).
+Button
+kind
+context
+Mic, phrase the phone couldn't
+parse
+voice_log
+workoutId , exerciseId , intent:
+log_set
+Ask coach → "This hurts my…"
+chat
+workoutId , exerciseId , intent: pain
+Ask coach → Form cues
+chat
+exerciseId , intent: form_cues
+Ask coach → Swap / Machine
+taken
+chat
+workoutId , exerciseId , intent: swap or
+machine_taken
+Card
+Confirm
+Dismiss
+plan
+POST /v1/companion/cards/{id}/confirm
+creates a workout from the plan and returns
+workoutId ; the app opens it
+POST .../dismiss
+log
+Confirm, optionally with editedWorkout from the
+edit sheet; the workout is saved and returned as
+workoutId
+Dismiss
+memory
+No confirm; the chip's Undo calls POST
+/v1/memories/{memoryId}/undo
+—
+Intelligent Workout Logger — API Design
+Page 19 of 29
+
+=== PAGE 20 ===
+Gym photos
+1. POST /v1/companion/photos → photoId and a signed uploadUrl (JPEG, max 3 MB,
+valid 10 minutes).
+2. Resize to 1,280 px, strip location data, PUT to uploadUrl .
+3. Send a message with kind: photo and the photoId . The companion replies with the
+equipment it sees and asks you to confirm before planning.
+Reporting a reply
+POST /v1/companion/messages/{id}/report with reason ( unsafe , wrong ,
+offensive , not_helpful , other ) and an optional comment. It lands in the admin panel's
+review queue.
+Memories and help
+Memories (Profile → Memory)
+Endpoint
+Behavior
+GET /v1/memories?category=injury
+Active memories, newest first, optionally filtered
+by category
+PATCH /v1/memories/{id}
+Edit text , category or severity ; source
+becomes user_edit
+DELETE /v1/memories/{id}
+Deletes one memory immediately
+DELETE /v1/memories
+Deletes all memories (confirmation in the app)
+POST /v1/memories/{id}/undo
+From a chat chip: a memory the companion just
+created is deleted; one it just updated returns to its
+previous text
+Intelligent Workout Logger — API Design
+Page 20 of 29
+
+=== PAGE 21 ===
+{
+  "id": "0193...k1",
+  "category": "injury",
+  "text": "Lower back tweaks on heavy conventional deadlifts",
+  "entities": ["conventional-deadlift", "lower_back"],
+  "severity": "high",
+  "source": "chat",
+  "gymLabel": null,
+  "expiresAt": null,
+  "createdAt": "2026-11-03T09:12:00Z",
+  "updatedAt": "2026-11-03T09:12:00Z"
+}
+There is no endpoint for the app to create memories directly: the companion creates them
+during chat, and onboarding injuries arrive through PATCH /v1/me/profile . Every
+change is logged for the memory history.
+Help
+GET /v1/help?since=<version> returns all published articles (slug, title, Markdown
+body, position) with the help version, or 304 if the app already has that version. The app
+stores them for offline reading.
+Email, growth and public endpoints
+Email
+Endpoint
+Behavior
+GET / PUT /v1/me/email-
+preferences
+productNews and tips switches; turning either
+on records a marketing_email consent, turning
+both off withdraws it. 409 if the account has no
+verified email
+POST /v1/me/email/verification
+Sends (or resends) the verification email through
+Resend using a Firebase-generated link; 409 if
+already verified
+Intelligent Workout Logger — API Design
+Page 21 of 29
+
+=== PAGE 22 ===
+Unsubscribe tokens are an HMAC of the user ID and the list, so they work without signing
+in and can't be guessed.
+Growth
+Webhooks and internal endpoints
+POST /webhooks/revenuecat
+1. Compare the Authorization header with the stored secret in constant time; 401 if
+wrong.
+2. Insert the event into the subscription ledger by event.id ; a duplicate returns 200
+and stops.
+3. Ignore sandbox events in production (and the reverse in staging).
+Endpoint
+Behavior
+POST /v1/auth/password-reset
+Signed out, App Check only. Always 202 ("If an
+account exists, we've sent an email"), so it can't
+reveal which emails are registered
+GET /email/unsubscribe?token=
+Page opened from the link in a marketing email;
+shows the result and a re-subscribe hint
+POST /email/unsubscribe?token=
+One-click unsubscribe used by mail apps ( List-
+Unsubscribe-Post: List-Unsubscribe=One-
+Click )
+Endpoint
+Behavior
+POST /v1/waitlist
+From the landing page: email, country, marketing
+consent, Turnstile token, UTM fields. Always 202 ; a
+double opt-in email follows
+GET /v1/waitlist/confirm?token=
+Link in that email; marks the signup confirmed and
+redirects to a thank-you page
+POST /v1/me/acquisition
+On first launch: source, campaign, creator link slug,
+offer code, and the Play Install Referrer string on
+Android. Ignored if a source is already stored
+Intelligent Workout Logger — API Design
+Page 22 of 29
+
+=== PAGE 23 ===
+4. Take the per-user lock, fetch the subscriber from RevenueCat's REST API, recompute
+access.
+5. Return 200 quickly. If RevenueCat's API fails, the event is already stored and a Cloud
+Task retries the recompute.
+The body is stored whole ( raw ); the API reads event.id , type , app_user_id (the
+Firebase user ID), product_id , environment , price, currency, country, and offer code
+when present.
+POST /webhooks/email
+1. Verify the svix-id , svix-timestamp and svix-signature headers with the Resend
+webhook secret; reject old timestamps.
+2. Store the event once by its ID; update the email message status ( delivered ,
+bounced , complained ).
+3. Hard bounce → suppress the address for all email; complaint → suppress for
+marketing and withdraw marketing consent.
+Internal worker endpoints
+Only on the worker service, which rejects unauthenticated calls. Every handler is
+idempotent because Cloud Tasks and Cloud Scheduler retry.
+Endpoint
+Caller
+Jobs
+POST /internal/jobs/{job}
+Cloud
+Scheduler
+billing-reconcile , memory-
+consolidation-fanout , proactive-
+fanout , grant-expiry , account-hard-
+delete , model-price-refresh ,
+finance-aggregates , email-date-
+automations , campaign-dispatch ,
+retention-cleanup
+POST
+/internal/tasks/{queue}
+Cloud Tasks
+Queues email , push , memory ,
+proactive , billing-retry ,
+deletion ; body {taskId, payload}
+Intelligent Workout Logger — API Design
+Page 23 of 29
+
+=== PAGE 24 ===
+Admin panel routes
+The admin panel is server-rendered HTML with HTMX on its own Cloud Run service
+( admin.<domain> ). Its routes return HTML, not JSON, so they're outside the OpenAPI
+contract; they're listed here so the whole surface is in one place. Every route requires a
+session cookie from Google sign-in with two-factor and an active admin_users row;
+every write runs through one helper that records the audit log entry in the same
+transaction and checks a CSRF token.
+Area
+Routes
+Role
+Sign-in
+GET /login , POST /session , POST
+/logout , GET /invite/{token}
+—
+Exercises
+GET /exercises , GET/POST
+/exercises/{id} , POST
+/exercises/{id}/publish , POST
+/catalog/publish , POST
+/exercises/import
+Admin
+Programs
+GET /programs , GET/POST
+/programs/{id}
+Admin
+Users
+GET /users?q= , GET /users/{id} , POST
+/users/{id}/grants , POST
+/users/{id}/credits , POST
+/users/{id}/block , POST
+/users/{id}/export , POST
+/users/{id}/delete
+Admin
+Subscriptions
+GET /subscriptions/events , POST
+/subscriptions/reconcile
+Admin
+Plans and
+credits
+GET /plans , POST /plans/{id} ,
+GET/POST /country-tiers , POST
+/config/credits
+Super admin to change
+Cohorts
+GET /cohorts , GET/POST
+/cohorts/{id} , POST
+/cohorts/{id}/members , POST
+/cohorts/{id}/archive
+Admin
+Intelligent Workout Logger — API Design
+Page 24 of 29
+
+=== PAGE 25 ===
+Versioning, compatibility and change process
+Compatibility rules
+The version is in the path ( /v1 ). Within v1 , only additive changes are allowed: new
+endpoints, new optional request fields, new response fields, new enum values.
+Apps must ignore unknown response fields and treat unknown enum values as
+"other" (kotlinx.serialization with ignoreUnknownKeys and a fallback enum value).
+Area
+Routes
+Role
+AI
+GET /ai/models , POST
+/ai/routes/{task} , POST
+/ai/prices/{model} , POST /ai/kill-
+switches/{key} , GET /ai/usage
+Super admin for routes and
+switches
+Companion
+GET/POST /personas/{id} , GET
+/reports , POST /reports/{id}/review
+Admin
+Email
+GET/POST /email/templates/{key} ,
+POST /email/templates/{key}/test ,
+GET/POST /email/automations ,
+GET/POST /email/campaigns/{id} , POST
+/email/campaigns/{id}/send , GET
+/email/log , GET/POST
+/email/suppressions
+Super admin to send
+campaigns
+Finance and
+growth
+GET /finance , POST /finance/payouts ,
+POST /finance/costs , POST
+/growth/ad-spend , GET
+/growth/creators
+Admin
+Admins and
+audit
+GET /admins , POST /admins/invite ,
+POST /admins/{id}/role , POST
+/admins/{id}/suspend , GET /audit
+Super admin (audit
+readable by all admins)
+Settings
+GET/POST /settings (app config, email
+sender, minimum app versions, help
+articles)
+Super admin
+Intelligent Workout Logger — API Design
+Page 25 of 29
+
+=== PAGE 26 ===
+A breaking change (removing or renaming a field, changing a type or meaning) gets a
+new path version for that resource. Old and new run side by side until the minimum
+app version in /v1/config has moved past every app that uses the old one.
+The API supports the last three app versions. Deprecated endpoints send
+Deprecation and Sunset headers before removal.
+How a change is made
+1. Edit openapi.yaml first, in the same pull request as the code.
+2. CI lints the spec (Spectral) and compares it with main (openapi-diff); a breaking
+change fails the build unless the pull request is marked as a new version.
+3. Shared request and response models in the KMP shared/model package are
+generated from the spec with OpenAPI Generator's Kotlin Multiplatform target, so
+the apps and server compile against the same types.
+4. Contract tests run every server route in the Ktor test host and validate requests and
+responses against the spec.
+5. Rendered API reference (Redoc) is published with each staging deploy for your own
+reading.
+6. Backend deploys first; apps that rely on a new field ship after it's live in production.
+Limits and sizes
+Limit
+Value
+Request body (JSON)
+1 MB
+Sync push batch
+500 changes
+Chat message text
+2,000 characters
+Gym photo upload
+3 MB JPEG, 1,280 px recommended
+Import file
+20 MB
+Memory text
+500 characters
+Chat stream duration
+Up to 5 minutes (Cloud Run request timeout)
+Intelligent Workout Logger — API Design
+Page 26 of 29
+
+=== PAGE 27 ===
+OpenAPI specification
+The full contract is the file openapi.yaml (OpenAPI 3.1, about 2,000 lines), delivered with
+this document and kept in the repository at api/openapi.yaml . It validates cleanly
+against the OpenAPI 3.1 schema and contains:
+Using it
+Read it rendered: open it in Redocly, Swagger Editor, Stoplight, or the Redoc page
+published with each staging deploy.
+Try calls locally: import it into Bruno, Insomnia or Postman and point the base URL at
+http://localhost:8080 , using a Firebase Auth emulator token.
+Generate the shared models: OpenAPI Generator, Kotlin Multiplatform target, models
+only, into shared/model .
+Excerpt: access endpoint and its schemas
+openapi: 3.1.0
+info:
+  title: Intelligent Workout Logger API
+  version: 1.0.0
+security:
+  - firebaseIdToken: []
+    appCheck: []
+paths:
+  /v1/access:
+Part
+Count
+Paths
+43
+Operations
+54
+Schemas
+64
+Security schemes
+5 ( firebaseIdToken , appCheck ,
+revenueCatWebhook , resendSignature ,
+googleOidc )
+Shared responses
+7 (bad request, unauthorized, not found, conflict,
+rate limited, subscription required, consent
+required)
+Intelligent Workout Logger — API Design
+Page 27 of 29
+
+=== PAGE 28 ===
+    get:
+      tags: [Access]
+      operationId: getAccess
+      summary: Companion access, plan and today's credits
+      description: Apps may cache this for up to 24 hours if the API is 
+unreachable.
+      responses:
+        "200":
+          description: Access state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Access" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+components:
+  schemas:
+    Access:
+      type: object
+      required: [state, source, showPaywall, consentRequired, credits]
+      properties:
+        state:
+          type: string
+          enum: [none, trial, active, grace, billing_issue, cancelled_active, 
+grant, paused, blocked]
+        source: { type: string, enum: [store, grant, none] }
+        showPaywall: { type: boolean }
+        consentRequired: { type: boolean, description: True if `health_ai` 
+consent is missing. }
+        isGuest: { type: boolean, description: Guests must link an account 
+before purchasing. }
+        plan:
+          oneOf:
+            - type: object
+              required: [productId, period, store]
+              properties:
+                productId: { type: string }
+                period: { type: string, enum: [P1W, P1M, P1Y] }
+                store: { type: string, enum: [app_store, play_store] }
+            - type: "null"
+        periodEndAt: { type: [string, "null"], format: date-time }
+        willRenew: { type: boolean }
+        grantEndsAt: { type: [string, "null"], format: date-time }
+        credits: { $ref: "#/components/schemas/CreditsToday" }
+        checkedAt: { type: string, format: date-time }
+Intelligent Workout Logger — API Design
+Page 28 of 29
+
+=== PAGE 29 ===
+    CreditsToday:
+      type: object
+      required: [dailyAllowance, usedToday, remainingToday, resetsAt]
+      properties:
+        dailyAllowance: { type: integer }
+        usedToday: { type: integer }
+        remainingToday: { type: integer }
+        resetsAt: { type: string, format: date-time, description: "Next local 
+midnight, in UTC." }
+Intelligent Workout Logger — API Design
+Page 29 of 29

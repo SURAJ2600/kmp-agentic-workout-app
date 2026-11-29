@@ -1,0 +1,62 @@
+# M10: report a coach reply, then the kill switch pauses the coach.
+# Continues from companion_plan_start.yaml (same install, same account, Bolt with a reply in the chat): long-press
+# the reply → "Report this reply" → Not helpful → Send report → "Reported" under it. The report row is the signal
+# for e2e/mobile/scripts/companion-e2e.sh (watch) to switch `companion` OFF in ai.kill_switches; the next message then
+# gets "Bolt is taking a short break. Try again in a minute." and the message is marked as not sent.
+#   ./scripts/e2e.sh --flows companion_plan_start,companion_report_pause
+# Android, dark (the owner's speed rules).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Companion - report a reply, kill switch pauses the coach
+tags: [companion]
+---
+- launchApp
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible:
+      id: chat_message_assistant
+    timeout: 20000
+- startRecording: companion-report-pause
+
+# 1. Report the reply (long-press; TalkBack users get the same as a custom action, covered by a unit test).
+- longPressOn:
+    id: chat_message_assistant
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: report_sheet
+    timeout: 5000
+- assertVisible: Report this reply
+- tapOn:
+    id: report_reason_not_helpful
+- takeScreenshot: companion-report-sheet
+- scrollUntilVisible:
+    element:
+      id: report_send
+    direction: DOWN
+- tapOn:
+    id: report_send
+- extendedWaitUntil:
+    visible: Reported
+    timeout: 10000
+- takeScreenshot: companion-reported
+
+# 2. The kill switch goes on (companion-e2e.sh watch sees the report row): give it a few seconds, then send.
+- extendedWaitUntil:
+    visible:
+      id: never-shown-wait-for-the-kill-switch
+    timeout: 5000
+    optional: true
+- tapOn:
+    id: chat_input
+- inputText: Plan a 30-minute workout
+- tapOn:
+    id: chat_send
+- extendedWaitUntil:
+    visible:
+      id: chat_banner
+    timeout: 15000
+- assertVisible: Bolt is taking a short break\. Try again in a minute\.
+- hideKeyboard
+- takeScreenshot: companion-paused
+- stopRecording

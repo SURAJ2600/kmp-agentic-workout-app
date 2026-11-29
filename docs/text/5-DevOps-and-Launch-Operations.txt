@@ -1,0 +1,899 @@
+
+=== PAGE 1 ===
+Intelligent Workout Logger — DevOps and 
+Launch Operations
+Nov 16, 2026 · ​the owner · Companion to the PRD, System Design and Database Design
+Purpose and how to use this plan
+This is the operations side of the launch: every account, domain record, cloud resource,
+secret, alert and recurring task needed to put the app in front of users and keep it
+running. The PRD says what to build, the System Design and Database Design say how,
+and this page says what to set up, in what order, and what to check every week.
+Work through sections 2–7 once, in order, for staging first and then production.
+Tick the checklists as you go; they double as your record of what exists.
+Sections 8–11 are the ongoing routine: alerts, runbooks and the yearly calendar.
+Ground rules
+Every account uses a project email on your domain (e.g. ops@<domain> ), not a
+personal address, and has two-factor sign-in with an authenticator app or passkey.
+Recovery codes for every account go into one password manager vault.
+Nothing is clicked into a cloud console if Terraform can create it; anything that must
+be clicked is written down here.
+Accounts and services inventory
+Service
+What it's for
+Plan at launch
+Staging /
+production split
+Set up
+in
+week
+Password
+manager
+(1Password or
+Bitwarden)
+All logins,
+recovery codes,
+signing-key
+backups
+Personal
+—
+0
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 1 of 21
+
+=== PAGE 2 ===
+Service
+What it's for
+Plan at launch
+Staging /
+production split
+Set up
+in
+week
+Domain registrar
+(GoDaddy, or
+Cloudflare
+Registrar)
+Owns the domain
+Yearly
+—
+0
+Cloudflare
+DNS hosting,
+Turnstile bot
+check on web
+forms
+Free
+—
+0
+Google
+Workspace
+hello@ ,
+support@ ,
+privacy@ , ops@
+inboxes
+Business Starter,
+1 user + aliases
+—
+0
+Resend
+Sending all app
+emails
+Free tier, then
+paid as volume
+grows
+Separate sending
+domain and API key
+per environment
+1
+GitHub
+Code, CI/CD
+Free (private
+repos)
+GitHub
+environments
+staging ,
+production
+1
+Figma
+Design
+Free or
+Professional
+—
+1
+Google Cloud +
+Firebase
+Hosting,
+database, auth,
+push, landing
+page
+Pay as you go
+with budget
+alerts
+Two projects:
+<app>-staging ,
+<app>-prod
+2–3
+Apple Developer
+Program
+iOS distribution,
+Sign in with
+Apple, App
+Attest
+$99 a year
+(individual)
+Sandbox testers for
+staging
+2
+Google Play
+Console
+Android
+distribution
+$25 once
+(individual)
+Internal and closed
+tracks
+2
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 2 of 21
+
+=== PAGE 3 ===
+One owner for everything: you, signing in with ops@<domain> . When a second person
+joins, add them as a member of each service rather than sharing the login.
+Domain, DNS and email
+Buying the domain
+GoDaddy is fine for buying the domain. Three habits avoid the usual surprises:
+Compare the renewal price, not the first-year price; decline add-ons (their email,
+website builder, extra protection bundles).
+Turn on auto-renew, domain lock and two-factor sign-in immediately.
+Keep GoDaddy as the registrar but host DNS on Cloudflare (free): faster changes,
+DNSSEC with one click, and Turnstile on the same account. Domains can be moved to
+Cloudflare Registrar (sold at cost) later; registrars block transfers for 60 days after
+purchase.
+Service
+What it's for
+Plan at launch
+Staging /
+production split
+Set up
+in
+week
+RevenueCat
+Store purchases,
+webhooks
+Free until $2,500
+monthly tracked
+revenue
+Two projects
+11
+OpenRouter
+AI model access
+Prepaid credits
+with spend limits
+Two keys with
+separate limits
+11
+PostHog (EU
+cloud)
+Product analytics
+Free tier
+Two projects
+6
+Sentry
+Crash and error
+reporting
+Free tier
+Environments
+staging ,
+production
+3
+[Row removed from the public copy: business plan (ads account)]
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 3 of 21
+
+=== PAGE 4 ===
+Moving DNS to Cloudflare
+1. Create a free Cloudflare account and add the domain; Cloudflare scans existing
+records.
+2. In GoDaddy, replace the nameservers with the two Cloudflare gives you.
+3. Wait for Cloudflare to show the domain as active (usually within hours).
+4. Turn on DNSSEC in Cloudflare and add the DS record it shows at GoDaddy.
+5. Add the records below.
+Proxy setting: records that point at Firebase Hosting stay DNS only (grey cloud).
+Firebase issues and renews its own certificates and already has a CDN in front; proxying
+through Cloudflare can block certificate renewal.
+Production DNS records
+Name
+Type
+Value
+Purpose
+@ (root)
+A / TXT
+Values shown when adding the
+custom domain in Firebase
+Hosting
+Landing page, legal
+pages, deep-link
+files
+www
+as
+Firebase
+shows
+Firebase Hosting
+Redirects to the
+root
+admin
+as
+Firebase
+shows
+Firebase Hosting, rewriting to
+the admin Cloud Run service
+Admin panel
+@
+MX
+smtp.google.com (priority 1)
+Google Workspace
+mailboxes
+@
+TXT
+v=spf1
+include:_spf.google.com
+~all
+Workspace
+sending allowed
+google._domainkey
+TXT
+Key from the Workspace admin
+console
+Workspace DKIM
+signing
+notify (service
+email)
+TXT, MX,
+TXT
+Exactly the DKIM, MX and SPF
+records Resend shows for
+notify.<domain>
+App emails:
+verification,
+receipts, alerts
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 4 of 21
+
+=== PAGE 5 ===
+Staging uses staging.<domain> , admin-staging.<domain> and notify-staging.
+<domain> , so nothing in staging can be mistaken for production.
+Email setup
+Google Workspace: one user, ops@<domain> , with aliases hello@ , support@ ,
+privacy@ and dmarc@ . Human email lives here; the app never sends through
+Workspace.
+Resend: two sending domains in the EU region ( eu-west-1 ), notify.<domain> for
+service email and news.<domain> for marketing, so complaints about a campaign
+can't hurt password resets. One sending-only API key per domain and environment.
+From addresses: <App name> <hello@notify.<domain>> and <App name>
+<news@news.<domain>> ; replies go to support@<domain> .
+Webhooks: Resend → POST /webhooks/email on the API, verified with the Svix
+signature headers Resend sends.
+Name
+Type
+Value
+Purpose
+news (marketing
+email)
+TXT, MX,
+TXT
+Exactly the records Resend
+shows for news.<domain>
+Campaigns and
+launch emails
+_dmarc
+TXT
+v=DMARC1; p=none;
+rua=mailto:dmarc@<domain>
+Reports on who
+sends as you;
+tighten to
+p=quarantine
+after 4 clean
+weeks
+@
+TXT
+Google site verification
+Search Console
+and Google Cloud
+ownership
+@
+CAA
+(optional)
+0 issue "pki.goog" and 0
+issue "letsencrypt.org"
+Only these
+authorities may
+issue certificates
+api , media
+A
+Load balancer IP
+Later, when the
+load balancer is
+added
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 5 of 21
+
+=== PAGE 6 ===
+Apple private relay: in the Apple Developer account, under Sign in with Apple for
+email communication, register both sending domains and from-addresses so users
+with hidden emails still receive them.
+Deep-link files: /.well-known/apple-app-site-association and /.well-
+known/assetlinks.json on the root domain, deployed with the landing page.
+DNS checklist
+Email: three things to get right
+These come up whenever an app sends its own email. Each one explains what it means,
+why it matters, and the steps that resolve it.
+1. Marketing emails need a separate opt-in
+What it means. Emails about the user's account or payments (verification, password
+reset, trial ending, payment problem) are service emails: you can send them without
+asking, and users can't turn them off. Emails that promote the app (tips, product news,
+offers, campaigns) are marketing emails: under GDPR and the EU ePrivacy rules, and
+similar laws elsewhere, you need the user's clear, separate permission first, and they must
+be able to withdraw it at any time.
+Why it matters. Sending marketing without consent risks complaints, fines in the EU and
+UK, and spam reports that hurt delivery of every email you send.
+How it's resolved in this design
+Domain bought; auto-renew, lock and two-factor on
+DNS on Cloudflare, DNSSEC on
+Firebase Hosting connected for root, www and admin (DNS only)
+Workspace MX, SPF and DKIM verified
+Resend notify and news verified in eu-west-1
+DMARC reports arriving at dmarc@
+Both sending domains registered with Apple's private relay
+Test emails to Gmail, Outlook and an Apple relay address all land in the inbox
+At account creation, an unticked checkbox: "Send me training tips and product news
+(optional)." Never pre-ticked, never bundled with accepting the terms.
+Ticking it (there or later in Profile → Email preferences) stores a marketing_email
+consent row with the policy version and time.
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 6 of 21
+
+=== PAGE 7 ===
+2. Apple's private relay needs your sending domains registered
+What it means. With Sign in with Apple, a user can choose "Hide My Email". Your app then
+receives an address like abc123@privaterelay.appleid.com , and Apple forwards mail to
+the user's real inbox — but only from domains and addresses you've registered in your
+Apple Developer account. Unregistered senders are silently dropped.
+Why it matters. Without this, those users never get verification, trial-ending or payment
+emails, and you won't see an error.
+Steps to resolve
+1. Finish the Resend setup first, so notify.<domain> and news.<domain> pass SPF and
+DKIM (Apple checks this).
+2. Sign in to the Apple Developer website → Certificates, Identifiers & Profiles →
+Services → Sign in with Apple for Email Communication → Configure.
+3. Add the sending domains notify.<domain> and news.<domain> , and the exact from-
+addresses ( hello@notify.<domain> , news@news.<domain> ).
+4. Wait for each entry to show as verified. If Apple reports an SPF problem, also register
+the return-path subdomain Resend shows for that domain (it starts with send. ), then
+re-check.
+5. Test: in the staging app, sign in with Apple choosing Hide My Email, trigger a welcome
+email, and confirm it arrives in that Apple ID's real inbox.
+6. Repeat when you add any new sending domain or from-address.
+3. Firebase's default emails are replaced by your own
+What it means. Firebase Authentication can send verification and password-reset emails
+itself, from a firebaseapp.com address with Firebase's own templates. This design
+instead asks Firebase only for the secure link, then sends the email through Resend with
+Campaign audiences in the admin panel include only users with that consent and the
+preference on; the send step re-checks at send time.
+Every marketing email has a visible unsubscribe link and the one-click unsubscribe
+headers that Gmail and Yahoo expect from bulk senders.
+Unsubscribing or marking as spam turns the consent off and adds the address to the
+marketing suppression list immediately.
+Waitlist signups use double opt-in: the first email asks them to confirm; unconfirmed
+addresses never get the launch email.
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 7 of 21
+
+=== PAGE 8 ===
+your templates, from your domain.
+Why it matters. Every email looks the same and comes from your brand, lands in the same
+email log, follows the same suppression rules, and can be edited in the admin panel.
+Steps to resolve
+1. Apps never call Firebase's own email functions ( sendEmailVerification ,
+sendPasswordResetEmail ). They call the API instead:
+POST /v1/me/email/verification (signed in) to send or resend verification;
+POST /v1/auth/password-reset (not signed in, App Check required, rate-limited
+per email and per device) to request a reset.
+2. The API generates the link with the Firebase Admin SDK
+( generateEmailVerificationLink or generatePasswordResetLink ), setting the
+continue URL to your domain, and queues the email through the normal email path.
+3. No account enumeration: the password-reset endpoint always answers "If an
+account exists, we've sent an email", whether or not the address is registered.
+4. Link landing page: in Firebase Console → Authentication → Templates, set the action
+URL to https://<domain>/auth/action . Host a small page there (deployed with the
+landing site) that uses the Firebase web SDK to apply the verification or show the
+new-password form, then offers "Open the app".
+5. Firebase templates stay as a fallback but are never triggered, because the apps
+don't call those functions. Check them once anyway: set the sender name and reply-
+to so nothing ever goes out unbranded.
+6. Test both flows end to end in staging with Mailpit locally and a real inbox in staging.
+The matching pieces are already in the PRD (email list, preferences), the System Design
+(email path, API) and the Database Design ( messaging schema, marketing_email
+consent).
+Protection from bots and attacks
+Short answer: you don't need Cloudflare in front of the API at launch. Google's front end
+already absorbs network-level floods for Cloud Run and Firebase Hosting, and the real
+risk for this app — someone scripting the API to burn your AI budget — is stopped by App
+Check, sign-in, rate limits and credits, which a proxy can't do for you. Cloudflare is still
+worth using for DNS and for Turnstile on public web forms.
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 8 of 21
+
+=== PAGE 9 ===
+What each provider covers
+protection layers · 5 for the API, 4 for the website
+Threat
+Covered by
+Notes
+Network-level floods (SYN
+floods, amplification)
+Google's front end, in front of
+Cloud Run and Firebase
+Hosting
+Automatic, no setup
+Scripts calling the API
+without the app
+Firebase App Check (App
+Attest, Play Integrity)
+Enforce before launch
+One account hammering
+the API
+Per-user rate limits in the API
+429 responses are cheap
+Burning AI budget
+Daily credits per user, global
+daily spend guard,
+OpenRouter key spend limit
+Three independent caps
+Request floods driving up
+Cloud Run cost
+Maximum instances (10) on
+the API service
+Caps the bill; excess
+requests queue or fail
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 9 of 21
+
+=== PAGE 10 ===
+When to add more
+Checklist
+Threat
+Covered by
+Notes
+Bots filling the waitlist or
+contact forms
+Cloudflare Turnstile on the
+form, verified by the API; per-
+IP rate limit
+Turnstile is free
+Credential stuffing on
+email sign-in
+Firebase Authentication's
+built-in abuse protection
+Add email enumeration
+protection in Firebase
+settings
+Fake webhooks
+Signature checks
+(RevenueCat secret, Resend
+Svix headers)
+Reject before parsing
+Admin panel attacks
+Google sign-in, two-factor,
+admin allow-list in the
+database
+Consider Identity-Aware
+Proxy later
+Trigger
+Add
+Moving the API to api.<domain> with a
+load balancer
+Cloud Armor on the load balancer: managed
+rules for common web attacks, per-IP rate
+limiting, country blocking if ever needed
+Abuse that App Check and rate limits don't
+stop
+Cloud Armor bot management, or Cloudflare
+proxy in front of the load balancer (one or
+the other, not both)
+Marketing site under constant bot traffic
+Turn on Cloudflare proxy for the landing
+page only, after moving it off Firebase
+Hosting's certificate (or keep Firebase and
+rely on its CDN)
+App Check enforced on the API (after two weeks in monitoring mode)
+API Cloud Run service: max instances 10, request timeout 5 minutes (for chat
+streams)
+OpenRouter spend limit set on the production key
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 10 of 21
+
+=== PAGE 11 ===
+Google Cloud, Firebase and store setup
+Do this once for staging, verify it, then repeat for production. Steps marked (TF) are done
+by Terraform.
+1. Foundation
+2. Terraform
+Turnstile widget on the waitlist form; secret key in Secret Manager
+Firebase Authentication: email enumeration protection on
+Budget alerts on both Google Cloud projects
+Sign in to Google Cloud with ops@<domain> ; Google Workspace gives you a Cloud
+organization for your domain automatically.
+Create a billing account and link a card.
+Create projects <app>-staging and <app>-prod , plus a tiny <app>-ops project that
+holds Terraform state.
+Budget alerts: one per project ([redacted: business detail]), alerting at 50%, 90% and 100%
+by email and to the Google Cloud mobile app.
+Enable the APIs: Cloud Run, Cloud SQL Admin, Artifact Registry, Secret Manager,
+Cloud Tasks, Cloud Scheduler, Compute (VPC), Service Networking, IAM, IAM
+Credentials, Security Token Service, Firebase, Identity Toolkit, Firebase App Check,
+Remote Config, Cloud Messaging, Logging, Monitoring.
+Versioned Cloud Storage bucket in <app>-ops for Terraform state.
+Workload Identity Federation pool for GitHub Actions, and a deployer service account
+it can impersonate (TF).
+VPC with Private Service Access (TF).
+Cloud SQL instance, database, IAM users (TF) — see Database Design.
+Artifact Registry repository (TF).
+Service accounts api-sa , admin-sa , worker-sa , privacy-sa , migrate-sa with
+least-privilege roles (TF).
+Secret Manager secrets created empty (TF); values added by hand in section 7.
+Cloud Storage buckets uploads , imports , exports , media , db-exports with
+lifecycle rules (TF).
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 11 of 21
+
+=== PAGE 12 ===
+3. Firebase
+4. Apple
+5. Google Play
+Cloud Tasks queues email , push , memory , proactive , billing-retry , deletion
+(TF).
+Cloud Scheduler jobs pointing at the worker (TF).
+Cloud Run services api , admin , worker and jobs migrate , privacy with a
+placeholder image (TF); real images come from CI.
+Add Firebase to the project; register the Android app (package name with .staging
+suffix in staging) and the iOS app (bundle ID likewise); download the config files.
+Authentication: enable Anonymous, Apple, Google and Email/Password; one account
+per email address; email enumeration protection on; add your domains to authorized
+domains.
+Upgrade Authentication to Identity Platform and enable authenticator-app two-factor
+(for admin accounts).
+App Check: App Attest (needs your Apple team ID) and Play Integrity (link the Play
+Console app and add its SHA-256 fingerprints); start in monitoring mode.
+Remote Config: api_base_url , media_base_url , with in-app defaults.
+Cloud Messaging: upload the Apple push key (.p8) so FCM can deliver to iPhones.
+Hosting: two sites, landing and admin ; connect the custom domains from the DNS
+section.
+App IDs (one per environment) with Sign in with Apple, Push Notifications, App
+Attest and Associated Domains.
+Keys: push (.p8, for FCM), Sign in with Apple (for Firebase), App Store Connect API
+key (for CI uploads and RevenueCat).
+App Store Connect app record, subscription group and products, tax and banking,
+Small Business Program enrollment.
+Register notify.<domain> and news.<domain> for Apple's private email relay.
+Sandbox tester accounts for staging purchases.
+App created; Play App Signing on; upload key generated (backed up in the password
+manager).
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 12 of 21
+
+=== PAGE 13 ===
+6. RevenueCat, Resend, OpenRouter, PostHog, Sentry
+7. Final checks
+CI/CD, environments and signing keys
+GitHub settings
+Add the app-signing and upload SHA-256 fingerprints to Firebase.
+Subscriptions, base plans and offers; regional prices.
+Service account with Play Console access for CI uploads and RevenueCat.
+License testers for staging purchases; closed testing track with testers.
+Payments profile address set (it's public for apps with in-app purchases).
+RevenueCat: one project per environment; connect App Store (API key) and Play
+(service account); entitlement companion ; offering default ; webhook to
+/webhooks/revenuecat with an authorization header; PostHog integration on.
+Resend: sending domains in eu-west-1; webhook to /webhooks/email ; sending-only
+API keys.
+OpenRouter: one key per environment with a monthly limit; data collection denied,
+zero data retention required in privacy settings.
+PostHog EU: one project per environment.
+Sentry: projects for iOS, Android and server.
+All secret values added to Secret Manager; Cloud Run revisions redeployed to pick
+them up.
+GET /healthz and GET /v1/config answer on the Cloud Run URL.
+A sandbox purchase on each platform reaches the ledger and unlocks chat.
+An email from the app arrives in Gmail and Outlook inboxes.
+A push arrives on a real iPhone and a real Android phone.
+Branch protection on main : pull request required, status checks must pass, linear
+history, no force pushes.
+Environments: staging (deploys automatically) and production (requires your
+approval).
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 13 of 21
+
+=== PAGE 14 ===
+What deploys where
+Signing keys
+Dependabot for Gradle, Swift Package Manager and GitHub Actions, weekly; secret
+scanning and push protection on.
+No long-lived cloud keys in GitHub: workflows sign in to Google Cloud through
+Workload Identity Federation and read the other credentials (App Store Connect key,
+Play service account) from Secret Manager in <app>-ops .
+Change
+Trigger
+Goes to
+Backend code or
+migrations
+Merge to main
+Staging automatically;
+production after approval
+Landing page
+Merge to main
+Staging hosting; production after
+approval
+Android app
+Merge to main
+Play internal track (staging and
+prod builds)
+iOS app
+Merge to main
+TestFlight internal (staging and
+prod builds)
+Store release
+Tag app-x.y.z
+Play closed or production track,
+App Store review
+Terraform
+Pull request shows the plan;
+merge applies to staging;
+approval applies to production
+Google Cloud
+Key
+Where it lives
+Backup
+Android upload keystore
+and password
+Secret Manager ( <app>-
+ops ), read by CI
+Password manager (losing it
+means asking Google to reset
+the upload key)
+Android app signing key
+Held by Google (Play App
+Signing)
+—
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 14 of 21
+
+=== PAGE 15 ===
+Secrets and keys register
+Every server secret lives in Secret Manager in its environment's project, readable only by
+the service that needs it. Apps contain only public keys.
+Key
+Where it lives
+Backup
+iOS distribution
+certificate and profiles
+fastlane match, stored
+encrypted in a Cloud Storage
+bucket in <app>-ops
+Match passphrase in the
+password manager
+App Store Connect API
+key
+Secret Manager ( <app>-ops )
+Can be revoked and re-created
+in App Store Connect
+Apple push key (.p8)
+Uploaded to Firebase
+Password manager (can't be
+downloaded twice)
+Secret
+Used by
+Rotate
+openrouter-api-key
+api, worker
+Yearly, or at once if exposed
+revenuecat-webhook-secret
+api
+Yearly
+revenuecat-api-key (secret REST
+key)
+api, worker
+Yearly
+resend-api-key-notify , resend-
+api-key-news
+worker
+Yearly
+resend-webhook-secret
+api
+When the webhook is re-created
+unsubscribe-signing-key
+api, worker
+Never casually: rotating breaks links
+in sent emails; keep the old key valid
+for 90 days
+turnstile-secret-key
+api
+Yearly
+anon-id-hmac-key
+privacy job
+Never (changing it breaks
+consistent anonymous IDs)
+sentry-dsn-server
+api, admin,
+worker
+Not secret, kept here for
+convenience
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 15 of 21
+
+=== PAGE 16 ===
+Public keys compiled into the apps (safe to ship): Firebase config, RevenueCat public
+SDK keys, PostHog project keys, Sentry DSNs, Turnstile site key (web).
+If a secret leaks: create a new version in Secret Manager, redeploy the services (a new
+revision picks up the latest version), revoke the old key at the provider, and note it in the
+audit log.
+Monitoring, alerts and backups
+Where alerts go
+Cloud Monitoring notification channels: email to ops@<domain> and push to the
+Google Cloud mobile app on your phone.
+Sentry: new-issue and spike alerts by email and the Sentry app.
+Resend, RevenueCat and OpenRouter: account emails to ops@ for limits, failures and
+billing.
+Alerts to create (production)
+Alert
+Source
+API uptime check failing 2 minutes
+Cloud Monitoring uptime check on
+/healthz
+5xx above 2% for 5 minutes
+Cloud Run metric
+AI cost in an hour above 3× the 7-day average
+Log-based metric from ai_calls
+Daily AI spend limit reached
+Log entry from the spend guard
+Webhook failures or reconciliation mismatches
+Log-based metrics
+Email bounce rate above 2% or complaints
+above 0.1% (daily)
+Worker job reading email_messages
+Cloud SQL CPU or connections above 80% for
+10 minutes
+Cloud SQL metrics
+Budget at 50%, 90%, 100%
+Billing budget
+New crash or crash spike
+Sentry
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 16 of 21
+
+=== PAGE 17 ===
+Weekly review (30 minutes, every Monday)
+Backups
+Restore drill: once before launch, then every quarter (Database Design, Backup and
+recovery).
+Runbooks
+Short, written before launch, kept in docs/runbooks/ in the repository. Each starts with
+how to tell it's happening and the first three steps.
+Sentry: top crashes on both apps and the server
+Cloud Run: p95 latency and error rate; Cloud SQL Query Insights: slowest queries
+AI spend per user and per task; any user near the ceiling every day
+Email health: delivered, bounced, complained
+Reconciliation mismatches and flagged companion replies in the admin panel
+Store reviews, reply to each
+Google Cloud bill so far this month
+What
+How
+Kept
+Database
+Cloud SQL daily backups plus
+point-in-time recovery
+14 days of backups, 7 days of
+point-in-time
+Database (extra
+copy)
+Monthly gcloud sql export to
+the db-exports bucket
+90 days
+Terraform state
+Versioned bucket
+All versions
+Signing keys,
+recovery codes
+Password manager
+Always
+Code
+GitHub, plus a local clone
+Always
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 17 of 21
+
+=== PAGE 18 ===
+Runbook
+You'll notice
+First steps
+API down
+Uptime alert
+Check the latest Cloud Run
+revision's logs; roll traffic back to
+the previous revision; check
+Cloud SQL status
+Bad deploy
+Error spike right after a
+release
+Send traffic to the previous
+revision; open a fix; migrations
+are backward compatible by
+design
+AI provider outage
+Companion errors, fallback
+rate rising
+Switch the route to its fallback in
+the admin panel; if both fail, turn
+on the companion kill switch
+AI cost spike
+Hourly cost alert
+Find the user or task in the AI
+usage view; block or cap; check
+for a prompt loop
+Paying users locked out
+Support emails,
+reconciliation alert
+Check webhook failures; run
+reconciliation from the admin
+panel; extend access by grant if
+needed
+Email not arriving
+Bounce or complaint alert,
+user reports
+Check the Resend dashboard
+and the email log; check DNS
+records; pause campaigns
+Database problem or
+bad data
+Errors, wrong numbers
+Point-in-time restore to a new
+instance; verify; switch;
+reconcile billing
+Leaked secret
+Provider warning, GitHub
+secret scanning
+New version in Secret Manager;
+redeploy; revoke the old key
+Bad mobile release
+Crash spike in Sentry after
+rollout
+Halt the staged rollout or pause
+the phased release; kill-switch
+the feature; ship a fix
+Personal data breach
+Anything suggesting
+unauthorized access
+Contain; record what happened;
+assess within 72 hours whether
+regulators and users must be
+told (with your lawyer)
+Intelligent Workout Logger — DevOps and Launch Operations
+Page 18 of 21
+
+=== PAGE 19 ===
+[Section removed from the public copy: business plan]
+Runbook
+You'll notice
+First steps
+Account locked out of a
+critical service
+Lost phone or two-factor
+device
+Use recovery codes from the
+password manager
+[Sections removed from the public copy: business plan (go-to-market timeline, launch-day checklist, recurring costs and unit-economics checks)]
+Recurring technical calendar
+Every Monday: weekly review (section 8).
+Quarterly: restore drill; review admin users and service-account roles; check dependency and platform version deadlines.
+Every summer: check Apple's and Google's new SDK and target-API requirements for the coming year.
+Yearly: Apple Developer Program renewal; domain renewal; rotate secrets marked yearly; review privacy policy and DMARC policy.

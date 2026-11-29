@@ -1,0 +1,640 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every user-visible string of the app. app_name is set per flavor in build.gradle.kts (resValue). -->
+<resources>
+    <!-- Tabs -->
+    <string name="tab_today">Today</string>
+    <string name="tab_workouts">Workouts</string>
+    <string name="tab_companion">Companion</string>
+    <string name="tab_profile">Profile</string>
+
+    <!-- Today: server card -->
+    <string name="today_title">Today</string>
+    <string name="today_server_title">Server</string>
+    <string name="today_server_checking">Checking…</string>
+    <string name="today_server_online">Online</string>
+    <string name="today_server_offline_no_connection">Offline: can\'t reach the server</string>
+    <string name="today_server_offline_server_error">Offline: the server had a problem</string>
+    <string name="today_server_offline_unexpected">Offline: something went wrong</string>
+    <string name="today_min_android_version">Minimum Android version: %1$s</string>
+    <!-- Dev and staging builds only: the value next to it is the bare version (E2E reads it). -->
+    <string name="today_server_version_label">Server version</string>
+    <string name="today_refresh">Refresh</string>
+
+    <!-- Today dashboard (s-today, s-android-today, s-ad-today, s-states) — M07 -->
+    <string name="today_last_7_days">Last 7 days</string>
+    <plurals name="today_week_sessions_of">
+        <item quantity="one">%1$d of %2$d session</item>
+        <item quantity="other">%1$d of %2$d sessions</item>
+    </plurals>
+    <plurals name="today_week_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="today_week_calories">~%1$s kcal estimated</string>
+    <string name="today_week_streak">%1$d-week streak</string>
+    <string name="today_stats_separator">·</string>
+    <string name="today_calories_info">How calories are estimated</string>
+    <!-- Strip cell for TalkBack: "Tuesday 10, pull workout". -->
+    <string name="today_strip_split">%1$s %2$d, %3$s workout</string>
+    <string name="today_strip_workout">%1$s %2$d, workout</string>
+    <plurals name="today_strip_several">
+        <item quantity="one">%1$s %2$d, %3$d workout</item>
+        <item quantity="other">%1$s %2$d, %3$d workouts</item>
+    </plurals>
+    <string name="today_strip_rest">%1$s %2$d, rest day</string>
+    <string name="split_name_push">push</string>
+    <string name="split_name_pull">pull</string>
+    <string name="split_name_legs">legs</string>
+    <string name="split_name_core">core</string>
+    <string name="split_name_cardio">cardio</string>
+    <string name="split_name_upper">upper body</string>
+    <string name="split_name_lower">lower body</string>
+    <string name="split_name_full_body">full body</string>
+    <string name="today_trained_today">Trained today</string>
+    <string name="today_trained_yesterday">Last trained yesterday</string>
+    <plurals name="today_trained_days_ago">
+        <item quantity="one">Last trained %1$d day ago</item>
+        <item quantity="other">Last trained %1$d days ago</item>
+    </plurals>
+    <string name="today_not_trained">Not trained in the last 4 weeks</string>
+    <string name="today_muscle_balance">Muscle balance</string>
+    <string name="today_7_days">7 days</string>
+    <string name="today_sets_per_group">Sets per muscle group</string>
+    <string name="today_balance_figure">Muscle balance, front view. The list beside it has the same numbers.</string>
+    <plurals name="today_balance_row">
+        <item quantity="one">%1$s: %2$d set</item>
+        <item quantity="other">%1$s: %2$d sets</item>
+    </plurals>
+    <string name="today_open_muscle_map">Open muscle balance</string>
+    <string name="today_history">History</string>
+    <string name="today_see_all">See all</string>
+    <string name="today_open_workout">Open workout</string>
+    <string name="history_row_subtitle">%1$s · %2$d min</string>
+    <string name="today_empty_title">No workouts yet</string>
+    <string name="today_empty_body">Your sessions show up here. Start today’s plan or pick a program.</string>
+    <string name="today_browse_programs">Browse programs</string>
+
+    <!-- History list + detail (s-history-detail), muscle map (s-muscle-map) — M07 -->
+    <string name="history_pick_one">Pick a workout to see its sets.</string>
+    <string name="history_repeat">Repeat this workout</string>
+    <string name="history_minutes">minutes</string>
+    <plurals name="history_records">
+        <item quantity="one">record</item>
+        <item quantity="other">records</item>
+    </plurals>
+    <string name="history_calories">%1$s %2$s estimated</string>
+    <plurals name="history_sets">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+    <string name="history_warmup_short">W</string>
+    <string name="history_warmup">Warm-up</string>
+    <string name="history_pr_spoken">personal record</string>
+    <string name="history_more">More options</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_delete_title">Delete this workout?</string>
+    <string name="history_delete_body">It’s removed from your history and stats on all your devices. This can’t be undone.</string>
+    <string name="history_delete_cancel">Cancel</string>
+    <string name="muscle_map_7_days">7 days</string>
+    <string name="muscle_map_30_days">30 days</string>
+    <string name="muscle_map_fewer">Fewer sets</string>
+    <string name="muscle_map_more">More</string>
+    <string name="muscle_map_figure_front">Muscle balance, front view. The list below has the same numbers.</string>
+    <string name="muscle_map_figure_back">Muscle balance, back view. The list below has the same numbers.</string>
+
+    <!-- Welcome (s-welcome-1…3) -->
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_continue">Continue</string>
+    <string name="welcome_get_started">Get started</string>
+    <string name="welcome_have_account">I already have an account</string>
+    <string name="welcome_page_of">Page %1$d of %2$d</string>
+    <string name="welcome_1_title">Log a set in three seconds.</string>
+    <string name="welcome_1_body">Big numbers, steppers for weight and reps, one thumb. Free forever, and it works offline.</string>
+    <string name="welcome_2_title">A coach that remembers you.</string>
+    <string name="welcome_2_body">Rex learns your injuries, gear and last seven days, then plans today around them. Optional — logging is free forever.</string>
+    <string name="welcome_2_rex_name">Rex</string>
+    <string name="welcome_2_rex_role">Coach · your companion</string>
+    <string name="welcome_2_rex_face" translatable="false">🦖</string>
+    <string name="welcome_2_user_message">Machine’s taken. What now?</string>
+    <string name="welcome_2_rex_label">Rex:</string>
+    <string name="welcome_2_rex_message">Chest-supported row — same muscles, easy on your lower back.</string>
+    <string name="welcome_2_memory">Saved: lower back — avoid heavy deadlifts</string>
+    <string name="welcome_2_memory_undo">Undo</string>
+    <string name="welcome_3_title">Train around what hurts.</string>
+    <string name="welcome_3_body">Mark sore spots once. Exercises that load them get a caution and a safer swap. Training support, not medical advice.</string>
+    <string name="welcome_3_front">Front</string>
+    <string name="welcome_3_back">Back</string>
+    <string name="welcome_3_body_map">Body map, front and back. Left knee and lower back marked.</string>
+    <string name="welcome_3_banner_region">Lower back.</string>
+    <string name="welcome_3_banner_text">Deadlift → Romanian deadlift, lighter. You still choose.</string>
+
+    <!-- Sign-in buttons and shared auth text -->
+    <string name="auth_continue_apple">Continue with Apple</string>
+    <string name="auth_continue_google">Continue with Google</string>
+    <string name="auth_continue_email">Continue with email</string>
+    <string name="auth_or_with_email">or with email</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_back">Back</string>
+    <string name="auth_terms">Terms</string>
+    <string name="auth_privacy">Privacy Policy</string>
+    <string name="auth_error_email_required">Enter your email.</string>
+    <string name="auth_error_email_invalid">Enter an email like name@example.com.</string>
+    <string name="auth_error_password_required">Enter your password.</string>
+    <string name="auth_error_password_short">Use at least 8 characters.</string>
+    <!-- Decision 2 (the owner, 2026-11-18): one generic hint; email-enumeration protection stays on. -->
+    <string name="auth_message_wrong_email_or_password">Wrong email or password. If you signed up with Google or Apple, use that button.</string>
+    <string name="auth_message_use_other_method_title">You signed up with Google or Apple.</string>
+    <string name="auth_message_use_other_method_body">Continue with that button to reach the same account.</string>
+    <string name="auth_message_weak_password">Choose a stronger password: at least 8 characters and hard to guess.</string>
+    <string name="auth_message_no_connection">Signing in needs a connection. Check your internet and try again.</string>
+    <string name="auth_message_unavailable">Sign-in isn’t available in this version of the app yet.</string>
+    <string name="auth_message_something_wrong">Something went wrong. Please try again.</string>
+    <string name="auth_switch_title">Switch to that account?</string>
+    <string name="auth_switch_body">That account already exists. Switch to it? You can add this phone’s workouts next.</string>
+    <string name="auth_switch_confirm">Switch account</string>
+    <string name="auth_switch_cancel">Cancel</string>
+    <string name="auth_provider_google">Google</string>
+    <string name="auth_provider_apple">Apple</string>
+
+    <!-- Save-your-progress sheet (s-save-progress) -->
+    <string name="save_progress_title">Save your progress</string>
+    <string name="save_progress_body">Create an account so your history and Rex’s memory survive a new phone.</string>
+    <string name="save_progress_not_now">Not now</string>
+
+    <!-- Create account (s-create-account) -->
+    <string name="create_account_title">Create account</string>
+    <string name="create_account_password_help">At least 8 characters</string>
+    <string name="create_account_button">Create account</string>
+    <string name="create_account_footer">Your guest workouts and answers move into this account.</string>
+
+    <!-- "One last step": the consents after every new account (no design frame; sign-in screens' style) -->
+    <string name="consent_title">One last step</string>
+    <string name="consent_body">Confirm these to finish setting up your account.</string>
+    <string name="consent_age">I’m 16 or older</string>
+    <!-- %1$s = Terms, %2$s = Privacy Policy (both shown as links) -->
+    <string name="consent_terms">I agree to the %1$s and %2$s</string>
+    <string name="consent_marketing">Send me training tips and product news (optional)</string>
+    <string name="consent_continue">Continue</string>
+
+    <!-- "Please sign in again": the account's session ended (disabled, deleted or signed out elsewhere) -->
+    <string name="sign_in_again_title">Signed out</string>
+    <string name="sign_in_again_message">You’ve been signed out. Please sign in again.</string>
+    <!-- %1$s = the account's email -->
+    <string name="sign_in_again_message_email">You’ve been signed out of %1$s. Please sign in again.</string>
+    <string name="sign_in_again_message_guest">You’ve been signed out. A guest session can’t be restored, so please start over.</string>
+    <string name="sign_in_again_sign_in">Sign in</string>
+    <string name="sign_in_again_start_over">Start over</string>
+    <!-- M06: opened by the ownership sheet's "Sign in as …". %1$s = the account's email -->
+    <string name="sign_in_again_title_backup">Sign in as %1$s to back up your workouts</string>
+
+    <!-- Sign in (s-sign-in) -->
+    <string name="sign_in_title">Sign in</string>
+    <string name="sign_in_heading">Welcome back</string>
+    <string name="sign_in_body">Your history, Rex’s memory and your subscription come back.</string>
+    <string name="sign_in_button">Sign in</string>
+
+    <!-- Profile › Account (part of s-account) -->
+    <string name="profile_title">Profile</string>
+    <string name="account_section">Signed in</string>
+    <string name="account_signed_in_as">Signed in as</string>
+    <string name="account_guest">Guest</string>
+    <string name="account_signed_in_with">Signed in with</string>
+    <string name="account_provider_none">No account yet</string>
+    <string name="account_provider_password">Email and password</string>
+    <string name="account_provider_unknown">Other</string>
+    <!-- Dev builds only: the Firebase user id, read by the E2E flows. -->
+    <string name="account_uid">User ID</string>
+    <string name="account_uid_pending">Not created yet</string>
+    <string name="account_save_progress">Save your progress</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_guest_warning">You’re a guest, so the workouts on this phone will be lost when you sign out. Save your progress first to keep them.</string>
+    <string name="sign_out_account_body">Your account and history stay safe. You can sign in again any time.</string>
+    <string name="sign_out_confirm">Sign out</string>
+    <string name="sign_out_cancel">Cancel</string>
+    <!-- M06: sign-out backs up first (D1); the dialog only when something would be lost. -->
+    <string name="sync_backing_up">Backing up…</string>
+    <plurals name="sign_out_unsynced_title">
+        <item quantity="one">%d workout isn’t backed up yet.</item>
+        <item quantity="other">%d workouts aren’t backed up yet.</item>
+    </plurals>
+    <string name="sign_out_unsynced_changes_title">Some changes aren’t backed up yet.</string>
+    <string name="sign_out_unsynced_body">Signing out deletes them from this phone.</string>
+    <string name="sign_out_retry_backup">Try backup again</string>
+    <string name="sign_out_delete">Sign out and delete</string>
+    <!-- M06: signing out with a workout in progress (the owner, 2026-11-25) -->
+    <string name="sign_out_unsynced_finishes_workout">Your workout in progress will be finished first.</string>
+    <string name="sign_out_workout_title">You have a workout in progress.</string>
+    <string name="sign_out_workout_body">Signing out will finish it and save what you’ve logged.</string>
+    <string name="sign_out_finish_workout">Finish and sign out</string>
+    <!-- M06: the backup line under the account. %1$s = how long ago, from the system: "5 minutes ago" -->
+    <string name="account_last_backup">Last backed up %1$s</string>
+    <!-- Under a minute (the system would say "now") -->
+    <string name="account_last_backup_just_now">Last backed up just now</string>
+    <string name="account_backup_offline">Not backed up yet — you’re offline</string>
+    <!-- M06: the ownership sheet when someone else's workouts are on this phone. %2$s = an email -->
+    <plurals name="ownership_guest_title">
+        <item quantity="one">Add %1$d workout from this phone to %2$s?</item>
+        <item quantity="other">Add %1$d workouts from this phone to %2$s?</item>
+    </plurals>
+    <!-- No workouts, only settings or records -->
+    <string name="ownership_guest_changes_title">Add this phone’s data to %1$s?</string>
+    <!-- Stands in for the email when the account has none -->
+    <string name="ownership_your_account">your account</string>
+    <string name="ownership_add_to_account">Add to account</string>
+    <string name="ownership_delete_local">Delete from this phone</string>
+    <plurals name="ownership_other_title">
+        <item quantity="one">%1$d workout from %2$s isn’t backed up.</item>
+        <item quantity="other">%1$d workouts from %2$s aren’t backed up.</item>
+    </plurals>
+    <string name="ownership_other_changes_title">Some changes from %1$s aren’t backed up.</string>
+    <!-- Stands in for the email when the earlier account has none -->
+    <string name="ownership_another_account">another account</string>
+    <string name="ownership_sign_in_previous">Sign in as %1$s</string>
+    <!-- The earlier account has no email -->
+    <string name="ownership_sign_in_unknown">Sign in to that account</string>
+    <string name="ownership_delete_other">Delete them and continue</string>
+
+    <!-- Exercises grid (s-exercises, s-ad-exercises) -->
+    <string name="exercises_title">Exercises</string>
+    <plurals name="exercises_search_hint">
+        <item quantity="one">Search %d exercise</item>
+        <item quantity="other">Search %d exercises</item>
+    </plurals>
+    <string name="exercises_search_label">Search exercises</string>
+    <string name="exercises_search_clear">Clear search</string>
+    <plurals name="exercises_count">
+        <item quantity="one">%d exercise</item>
+        <item quantity="other">%d exercises</item>
+    </plurals>
+    <string name="exercises_filters">Filters</string>
+    <string name="exercises_filters_count">Filters · %d</string>
+    <string name="exercises_filters_with_count">Filters, %d active</string>
+    <string name="exercises_open">Open exercise</string>
+    <string name="exercises_offline">Offline. Showing the library saved on this phone.</string>
+    <string name="exercises_empty_title">No exercises yet</string>
+    <string name="exercises_empty_body">Pull down to load the library when you’re online.</string>
+    <string name="exercises_no_results_title">No exercises match</string>
+    <string name="exercises_no_results_query">No exercises match “%1$s”</string>
+    <string name="exercises_no_results_query_filters">No exercises match “%1$s” with %2$s</string>
+    <string name="exercises_no_results_filters">No exercises with %1$s</string>
+    <string name="exercises_no_results_body">Try another word or fewer filters.</string>
+    <string name="exercises_clear_filters">Clear filters</string>
+    <string name="exercises_filter_level">Level</string>
+    <string name="exercises_filter_category">Category</string>
+    <string name="exercises_filter_done">Done</string>
+    <string name="exercises_photo">Library photo, %1$s</string>
+    <string name="exercises_pick_one">Pick an exercise to see how to do it.</string>
+
+    <!-- Exercise detail (s-exercise-detail) -->
+    <string name="exercise_detail_primary">Primary</string>
+    <string name="exercise_detail_secondary">Secondary</string>
+    <string name="exercise_detail_how_to">How to</string>
+    <string name="exercise_detail_step">Step %1$d: %2$s</string>
+    <string name="exercise_detail_image_position">Photo %1$d of %2$d</string>
+    <string name="exercise_detail_not_found">This exercise is no longer in the library.</string>
+
+    <!-- M04: onboarding (s-goal, s-experience, s-schedule, s-location, s-injuries, s-body-stats) -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_finish">Finish setup</string>
+    <string name="onboarding_skip_for_now">Skip for now</string>
+    <!-- %1$d = this question, %2$d = how many -->
+    <string name="onboarding_question">Question %1$d of %2$d</string>
+    <string name="onboarding_question_optional">Question %1$d of %2$d · optional</string>
+    <string name="onboarding_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_invalid">Something in your answers can’t be saved. Check them and try again.</string>
+    <string name="goal_title">What’s your main goal?</string>
+    <string name="goal_sub">We use this to suggest today’s session. You can change it later.</string>
+    <string name="goal_build_muscle">Build muscle</string>
+    <string name="goal_build_muscle_detail">Hypertrophy, 8–12 reps</string>
+    <string name="goal_lose_fat">Lose fat</string>
+    <string name="goal_lose_fat_detail">Keep muscle, add conditioning</string>
+    <string name="goal_get_stronger">Get stronger</string>
+    <string name="goal_get_stronger_detail">Heavier, fewer reps</string>
+    <string name="goal_general_fitness">General fitness</string>
+    <string name="goal_general_fitness_detail">Feel better, move well</string>
+    <string name="experience_title">How long have you been lifting?</string>
+    <string name="experience_sub">Sets the starting weights and how much we explain.</string>
+    <string name="experience_new">New to it</string>
+    <string name="experience_new_detail">Form cues on every exercise</string>
+    <string name="experience_under_1y">Under a year</string>
+    <string name="experience_under_1y_detail">Simple full-body plans</string>
+    <string name="experience_1_3y">1–3 years</string>
+    <string name="experience_1_3y_detail">Splits like push, pull, legs</string>
+    <string name="experience_over_3y">3+ years</string>
+    <string name="experience_over_3y_detail">Heavier work, smarter progressions</string>
+    <string name="schedule_title">How often can you train?</string>
+    <string name="schedule_days">Days per week</string>
+    <plurals name="schedule_days_unit">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <string name="schedule_days_none">–</string>
+    <string name="schedule_fewer_days">Fewer days</string>
+    <string name="schedule_more_days">More days</string>
+    <string name="schedule_which_days">Which days?</string>
+    <string name="schedule_optional">Optional</string>
+    <string name="schedule_length">Session length</string>
+    <string name="schedule_length_caption">Minutes, warm-up included.</string>
+    <string name="schedule_length_open">75+</string>
+    <string name="day_short_1">M</string>
+    <string name="day_short_2">T</string>
+    <string name="day_short_3">W</string>
+    <string name="day_short_4">T</string>
+    <string name="day_short_5">F</string>
+    <string name="day_short_6">S</string>
+    <string name="day_short_7">S</string>
+    <string name="day_abbr_1">Mon</string>
+    <string name="day_abbr_2">Tue</string>
+    <string name="day_abbr_3">Wed</string>
+    <string name="day_abbr_4">Thu</string>
+    <string name="day_abbr_5">Fri</string>
+    <string name="day_abbr_6">Sat</string>
+    <string name="day_abbr_7">Sun</string>
+    <string name="day_name_1">Monday</string>
+    <string name="day_name_2">Tuesday</string>
+    <string name="day_name_3">Wednesday</string>
+    <string name="day_name_4">Thursday</string>
+    <string name="day_name_5">Friday</string>
+    <string name="day_name_6">Saturday</string>
+    <string name="day_name_7">Sunday</string>
+    <!-- The companion restates the schedule (design s-schedule). %2$s = rex_minutes / rex_minutes_open -->
+    <string name="rex_label">Rex:</string>
+    <plurals name="rex_sessions">
+        <item quantity="one">%1$d session of %2$s.</item>
+        <item quantity="other">%1$d sessions of %2$s.</item>
+    </plurals>
+    <plurals name="rex_minutes">
+        <item quantity="one">about %1$d minute</item>
+        <item quantity="other">about %1$d minutes</item>
+    </plurals>
+    <string name="rex_minutes_open">75 minutes or more</string>
+    <!-- %1$s = "Tue, Thu and Sun" -->
+    <string name="rex_rest_days">Rest days land on %1$s.</string>
+    <string name="list_and">%1$s and %2$s</string>
+    <string name="location_title">Where do you train?</string>
+    <string name="location_sub">Every program has a version for each. Pick your usual one.</string>
+    <string name="location_full_gym">Full gym</string>
+    <string name="location_full_gym_detail">Barbells, machines, cables</string>
+    <string name="location_home_dumbbells">Home with dumbbells</string>
+    <string name="location_home_dumbbells_detail">Dumbbells and a bench</string>
+    <string name="location_bodyweight">Bodyweight only</string>
+    <string name="location_bodyweight_detail">Floor, maybe a pull-up bar</string>
+    <string name="injuries_title">Anything we should train around?</string>
+    <string name="injuries_sub">Tap areas that hurt or that you want to protect.</string>
+    <string name="injuries_selected">Selected</string>
+    <string name="injuries_none">Nothing picked.</string>
+    <string name="injuries_front">Front</string>
+    <string name="injuries_back">Back</string>
+    <string name="injuries_turn_around">Turn around</string>
+    <string name="injuries_back_of_body">Back of body</string>
+    <string name="injuries_front_of_body">Front of body</string>
+    <!-- %1$s = injuries_front / injuries_back -->
+    <string name="injuries_map_label">Body map, %1$s</string>
+    <string name="injuries_note">Anything else?</string>
+    <!-- %1$s = the first picked area, e.g. Left knee -->
+    <string name="injuries_note_for">Added to %1$s.</string>
+    <string name="injuries_note_pick">Pick an area first.</string>
+    <string name="injuries_disclaimer">Training support, not medical advice. Sharp or lasting pain: see a professional.</string>
+    <string name="injury_state_selected">Selected</string>
+    <string name="injury_state_not_selected">Not selected</string>
+    <!-- %1$s = a body area below, in lower case -->
+    <string name="injury_left">Left %1$s</string>
+    <string name="injury_right">Right %1$s</string>
+    <string name="injury_both">%1$s, both sides</string>
+    <string name="area_neck">neck</string>
+    <string name="area_shoulder">shoulder</string>
+    <string name="area_elbow">elbow</string>
+    <string name="area_wrist">wrist</string>
+    <string name="area_upper_back">upper back</string>
+    <string name="area_lower_back">lower back</string>
+    <string name="area_hip">hip</string>
+    <string name="area_knee">knee</string>
+    <string name="area_ankle">ankle</string>
+    <string name="area_other">other</string>
+    <string name="body_title">Your body stats</string>
+    <string name="body_sub">Used for calorie estimates only. Skip any of them.</string>
+    <string name="body_weight">Weight</string>
+    <string name="body_height">Height</string>
+    <string name="body_height_feet">Height, feet</string>
+    <string name="body_height_inches">Height, inches</string>
+    <string name="body_age">Age</string>
+    <string name="body_years">years</string>
+    <string name="body_units">Units</string>
+    <string name="body_sex">Sex, for the calorie formula</string>
+    <string name="body_calorie_note">Calories = MET × body weight × time, always labelled “estimated”.</string>
+    <string name="body_invalid_weight">Check this weight.</string>
+    <string name="body_invalid_height">Check this height.</string>
+    <string name="body_invalid_age">You need to be 16 or older.</string>
+    <string name="sex_female">Female</string>
+    <string name="sex_male">Male</string>
+    <string name="sex_skip">Skip</string>
+    <string name="sex_other">Other</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_lb">lb</string>
+    <string name="unit_cm">cm</string>
+    <string name="unit_ft">ft</string>
+    <string name="unit_in">in</string>
+    <string name="unit_ft_in">ft in</string>
+
+    <!-- M04: health-data consent (s-consent) -->
+    <string name="health_title">Can your coach use your health details?</string>
+    <string name="health_sub">Separate from the Terms. Say no and the logger works exactly the same.</string>
+    <string name="health_what">What</string>
+    <string name="health_what_body">Injuries, pain, conditions and diet you mention, plus your setup answers.</string>
+    <string name="health_why">Why</string>
+    <string name="health_why_body">To plan around them and warn you before an exercise that could hurt.</string>
+    <string name="health_where">Where</string>
+    <string name="health_where_body">Encrypted on our servers in the EU. Sent to our AI provider only to answer you — never stored or trained on.</string>
+    <string name="health_control">Your control</string>
+    <string name="health_control_body">See, edit or delete any memory. Turn this off anytime in Profile → Privacy &amp; data.</string>
+    <string name="health_policy">Read the privacy policy</string>
+    <string name="health_age">I’m 16 or older</string>
+    <string name="health_agree">I agree</string>
+    <string name="health_not_now">Not now</string>
+
+    <!-- M04: Profile (s-profile), Account (s-account), Training, Privacy & data (s-privacy) -->
+    <string name="profile_account">Account</string>
+    <string name="profile_units">Units</string>
+    <string name="profile_body_stats">Body stats</string>
+    <string name="profile_training">Training days</string>
+    <string name="profile_privacy">Privacy &amp; data</string>
+    <string name="profile_off">Off</string>
+    <string name="profile_not_set">Not set</string>
+    <!-- %1$s · %2$s, e.g. kg · cm or 78 kg · 180 cm -->
+    <string name="profile_pair">%1$s · %2$s</string>
+    <!-- 5′11″ -->
+    <string name="profile_height_ft_in">%1$d′%2$d″</string>
+    <!-- %1$s = number, %2$s = unit: 78 kg -->
+    <string name="profile_value_unit">%1$s %2$s</string>
+    <plurals name="profile_days_per_week">
+        <item quantity="one">%1$d day a week</item>
+        <item quantity="other">%1$d days a week</item>
+    </plurals>
+    <string name="account_title">Account</string>
+    <string name="account_units">Units</string>
+    <string name="account_appearance">Appearance</string>
+    <string name="account_theme">Theme</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_light">Light</string>
+    <string name="account_body_footer">Used only for calorie estimates.</string>
+    <string name="account_body_off_footer">Turn on AI use of health details to add these.</string>
+    <string name="account_sex">Sex</string>
+    <string name="body_stats_title">Body stats</string>
+    <string name="profile_save">Save</string>
+    <string name="training_title">Training</string>
+    <string name="training_goal">Goal</string>
+    <string name="training_experience">Experience</string>
+    <string name="training_schedule">Schedule</string>
+    <string name="training_location">Where you train</string>
+    <!-- %1$d = days per week -->
+    <plurals name="training_invalid_days">
+        <item quantity="one">Pick %1$d day, or none.</item>
+        <item quantity="other">Pick %1$d days, or none.</item>
+    </plurals>
+    <string name="privacy_title">Privacy &amp; data</string>
+    <string name="privacy_withdraw_title">Turn off AI use of health details?</string>
+    <!-- M11: the same text as shared MemoryText.WITHDRAW_BODY (PrivacyDetailTest checks they match). -->
+    <string name="privacy_withdraw_body">Your height, weight, age and sex, and everything your coach remembers about you, are deleted from this phone and from our servers. Your workouts and other setup answers stay. You can turn this on again anytime.</string>
+    <string name="privacy_withdraw_confirm">Turn off and delete</string>
+    <string name="privacy_withdraw_cancel">Keep on</string>
+
+    <!-- Tabs that arrive in later milestones -->
+    <string name="placeholder_coming_soon">Coming soon.</string>
+    <!-- M05 — workout logging -->
+    <!-- Rest timer notifications -->
+    <string name="rest_channel_alert">Rest timer</string>
+    <string name="rest_channel_alert_description">Tells you when your rest is over, even with the phone locked.</string>
+    <string name="rest_channel_running">Rest countdown</string>
+    <string name="rest_channel_running_description">The countdown shown while you rest.</string>
+    <string name="rest_running_title">Resting</string>
+    <string name="rest_skip">Skip rest</string>
+
+    <!-- Workouts tab (s-programs, s-program-detail) -->
+    <string name="workouts_title">Workouts</string>
+    <string name="workouts_programs">Programs</string>
+    <string name="workouts_exercises">Exercises</string>
+    <string name="workouts_start_empty">Start an empty workout</string>
+    <string name="programs_empty_title">No programs yet</string>
+    <string name="programs_empty_body">Programs will show up here once they’re published. Until then, tap + for an empty workout or start from an exercise.</string>
+    <string name="programs_card_description">%1$s, %2$s, %3$s</string>
+    <string name="programs_open">Open program</string>
+    <string name="programs_back">Programs</string>
+    <string name="programs_not_found">This program is no longer available.</string>
+    <string name="programs_pick_one">Pick a program to see its exercises.</string>
+    <string name="programs_start">Start workout</string>
+    <string name="today_start_workout">Start workout</string>
+
+    <!-- Active session (s-active-session, s-android-session) -->
+    <string name="session_collapse">Collapse session</string>
+    <string name="session_finish">Finish</string>
+    <string name="session_course_description">Exercise %1$d of %2$d. Done: %3$d.</string>
+    <string name="session_swap">Swap exercise</string>
+    <string name="session_weight_decrease">Decrease weight</string>
+    <string name="session_weight_increase">Increase weight</string>
+    <string name="session_weight_type">Type weight</string>
+    <string name="session_weight_title">Weight (%1$s)</string>
+    <string name="session_reps_decrease">Decrease reps</string>
+    <string name="session_reps_increase">Increase reps</string>
+    <string name="session_reps_type">Type reps</string>
+    <string name="session_reps_title">Reps</string>
+    <string name="session_time_decrease">Decrease time</string>
+    <string name="session_time_increase">Increase time</string>
+    <string name="session_unit_reps">reps</string>
+    <string name="session_col_set">Set</string>
+    <string name="session_col_previous">Previous</string>
+    <string name="session_col_reps">Reps</string>
+    <string name="session_col_time">Time</string>
+    <string name="session_set_label">Set %1$d</string>
+    <string name="session_set_done">Done</string>
+    <string name="session_set_not_done">Not done</string>
+    <string name="session_complete_set">Complete set</string>
+    <string name="session_add_set">Add set</string>
+    <string name="session_add_exercise">Add exercise</string>
+    <string name="session_remove_set">Remove set</string>
+    <string name="session_remove_set_title">Remove set %1$d?</string>
+    <string name="session_remove_set_body">Its weight and reps won’t be saved.</string>
+    <string name="session_empty_title">Add your first exercise</string>
+    <string name="session_empty_body">Search the library and log as you go.</string>
+    <string name="session_keypad_done">Done</string>
+    <string name="session_cancel">Cancel</string>
+    <string name="session_ok">OK</string>
+    <string name="mini_bar_open">Open workout</string>
+
+    <!-- Add / swap sheet (s-swap) -->
+    <string name="add_swap_swap">Swap</string>
+    <string name="add_swap_swap_title">Swap %1$s</string>
+    <string name="add_swap_keeps_sets">Your sets so far stay logged under %1$s.</string>
+    <string name="add_swap_swap_to">Swap to %1$s</string>
+    <string name="add_swap_add_to">Add %1$s</string>
+
+    <!-- Starting while a workout is open -->
+    <string name="already_active_title">A workout is already open</string>
+    <string name="already_active_body">Resume it, or discard it and start a new one?</string>
+    <string name="already_active_resume">Resume</string>
+    <string name="already_active_discard">Discard and start new</string>
+    <string name="start_not_found_title">Not available</string>
+    <string name="start_not_found_body">That program or exercise isn’t on this phone any more.</string>
+
+    <!-- Rest timer (s-rest-timer, s-ad-rest) -->
+    <string name="rest_default">%1$d s default</string>
+    <string name="rest_minus">−15 s</string>
+    <string name="rest_plus">+15 s</string>
+    <string name="rest_minus_label">15 seconds less rest</string>
+    <string name="rest_plus_label">15 seconds more rest</string>
+    <plurals name="rest_progress">
+        <item quantity="one">%1$d of %2$d second left</item>
+        <item quantity="other">%1$d of %2$d seconds left</item>
+    </plurals>
+    <string name="rest_ten_left">10 seconds of rest left</string>
+    <string name="rest_hide">Hide rest timer</string>
+    <string name="rest_alert_note">Sound and vibration at 0:00, on the lock screen too.</string>
+
+    <!-- Personal record (live celebration + summary) -->
+    <string name="pr_badge">PR</string>
+    <string name="pr_spoken">Personal record. %1$s, %2$s: %3$s</string>
+
+    <!-- Finish sheet (s-finish) -->
+    <string name="finish_title">Finish workout?</string>
+    <string name="finish_discard_title">Discard empty workout?</string>
+    <string name="finish_discard_body">Nothing is logged yet, so there’s nothing to save.</string>
+    <string name="finish_stat_time">time</string>
+    <string name="finish_confirm">Finish workout</string>
+    <string name="finish_keep_going">Keep going</string>
+    <string name="finish_discard">Discard workout</string>
+    <string name="discard_confirm_title">Discard this workout?</string>
+    <string name="discard_confirm_body">Every set you logged in it will be deleted. This can’t be undone.</string>
+    <string name="discard_confirm">Discard</string>
+
+    <!-- Summary (s-summary) -->
+    <string name="summary_done">Done</string>
+    <string name="summary_when">%1$s · %2$s</string>
+    <string name="summary_previous_on">%1$s on %2$s</string>
+    <string name="summary_volume">%1$s volume</string>
+    <string name="summary_calories">%1$s, estimated</string>
+    <string name="summary_calories_info">How this is calculated</string>
+
+    <!-- Notification pre-prompt (s-notif-prompt), slim: rest-timer alerts only -->
+    <string name="notif_prompt_title">Stay on track between sets</string>
+    <string name="notif_prompt_rest">Rest-timer alerts, even on the lock screen</string>
+    <string name="notif_prompt_example">Rest done. Barbell row, set 4 of 4 — 80 kg × 8.</string>
+    <string name="notif_prompt_now">now</string>
+    <string name="notif_prompt_allow">Turn on notifications</string>
+    <string name="notif_prompt_not_now">Not now</string>
+    <string name="notif_prompt_next">Next, Android asks you to allow them.</string>
+    <string name="notif_prompt_close">Close</string>
+
+    <!-- Exercise detail additions (s-exercise-detail) -->
+    <string name="exercise_detail_last_time">Last time %1$s</string>
+    <string name="exercise_detail_best">Best %1$s</string>
+    <string name="exercise_detail_add">Add to workout</string>
+
+    <!-- Session on wide windows (s-ad-session) -->
+    <string name="session_course_done">done</string>
+    <string name="session_course_now">now</string>
+</resources>

@@ -1,0 +1,43 @@
+# Weekly dependency update PRs. Minor and patch bumps are grouped per ecosystem to keep the PR count low.
+# Upgraded BY HAND (they move together and need code changes): Kotlin + the Compose compiler plugin, AGP,
+# SKIE. sentry-cocoa (iosApp/project.yml, Swift Package) is also bumped by hand together with the Sentry KMP
+# SDK — Dependabot can't read XcodeGen files.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directories: ["/", "/build-logic"]
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "org.jetbrains.kotlin*" # Kotlin, its plugins and the Compose compiler
+      - dependency-name: "com.android.*" # AGP and the Android Gradle plugins
+      - dependency-name: "co.touchlab.skie*"
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/e2e/web"
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: "/infra/local/firebase"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: "/infra/local"
+    schedule:
+      interval: weekly

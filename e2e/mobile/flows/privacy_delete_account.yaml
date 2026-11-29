@@ -1,0 +1,45 @@
+# M17: delete the account.
+# Profile → Privacy & data → Delete account → "Delete your account?" → Cancel changes nothing → Delete account again
+# → Delete account in the dialog → the app is wiped and the welcome pages say "This account is being deleted. It'll
+# be gone by {date}." Android, dark. Needs the local stack (./scripts/dev-up.sh).
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Privacy - delete account ends on Welcome with the notice
+tags: [privacy]
+---
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      ONLINE: "true"
+- startRecording: privacy-delete-account
+- runFlow: subflows/open_privacy.yaml
+- scrollUntilVisible:
+    element:
+      id: privacy_delete_row
+- assertVisible: "Removes workouts, chats and memories within 30 days. Cancel your subscription in Google Play first."
+- tapOn:
+    id: privacy_delete_row
+
+# Cancel is the safe default: nothing happens.
+- assertVisible: Delete your account?
+- assertVisible: "(?i).*This can't be undone. Deleting doesn't cancel a subscription.*"
+- takeScreenshot: privacy-delete-dialog
+- tapOn:
+    id: privacy_delete_cancel
+- assertNotVisible: Delete your account?
+- assertVisible:
+    id: privacy_delete_row
+
+# Delete for real.
+- tapOn:
+    id: privacy_delete_row
+- tapOn:
+    id: privacy_delete_confirm
+- extendedWaitUntil:
+    visible:
+      id: welcome_notice
+    timeout: 15000
+- assertVisible: "This account is being deleted. It'll be gone by .*"
+- assertVisible:
+    id: welcome_have_account
+- takeScreenshot: privacy-deleted-welcome
+- stopRecording

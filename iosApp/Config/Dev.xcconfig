@@ -1,0 +1,18 @@
+// Dev build (Xcode "Debug" configuration): local server, side-by-side install with ".dev" suffix.
+#include "Base.xcconfig"
+
+APP_ENV = dev
+APP_NAME = $(APP_BASE_NAME) Dev
+APP_ID_SUFFIX = .dev
+// The iOS Simulator shares your Mac's network, so localhost reaches the local server.
+API_BASE_URL = http:/$()/localhost:8080/
+// Lets that plain-http localhost URL through App Transport Security. Dev only; Staging/Prod are https.
+INFOPLIST_PREPROCESSOR_DEFINITIONS = YB_ALLOW_LOCAL_NETWORKING=1
+// Blank = crash reporting off. Never commit a real DSN here.
+SENTRY_DSN =
+KOTLIN_FRAMEWORK_BUILD_TYPE = debug
+// Firebase Auth runs against the local Auth emulator (infra/local, started by scripts/dev-up.sh). A "demo-*"
+// project id never needs a real Firebase project; the app builds its FirebaseOptions in code (FirebaseSetup.swift),
+// so there is no GoogleService-Info.plist. Host and port only: `//` would start an xcconfig comment.
+FIREBASE_PROJECT_ID = demo-repcoach
+AUTH_EMULATOR_HOST = localhost:9099

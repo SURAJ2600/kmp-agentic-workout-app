@@ -1,0 +1,110 @@
+# M03 "Done when", app half: editing an exercise in the admin panel shows up in the app after a pull-to-refresh.
+# Two phases of the same install, with the admin edit (e2e/web/tests/admin-edit-publish.spec.ts) in between:
+#   PHASE=before  cleared app → guest with onboarding done (test-setup shortcut) (Firebase anonymous, can call the API) → Workouts → FROM is in the library
+#   PHASE=after   relaunch (data kept) → Workouts → pull to refresh → TO is in the library, FROM is gone
+# e2e/mobile/scripts/catalog-edit-refresh.sh runs before → Playwright → after → restore. By hand:
+#   maestro --device <id> test -e PHASE=before -e FROM="Bent Over Barbell Row" -e TO="…" e2e/mobile/flows/catalog_admin_edit_refresh.yaml
+# Needs the local stack (./scripts/dev-up.sh) and a catalog imported with tools/catalog-import.
+# Robustness rules (a run once failed because of these):
+#   - no hideKeyboard: on Android it presses Back when no keyboard is up, which left the Exercises screen and sent the
+#     following gestures to other screens (a card opened, a filter chip ended up set). Assertions read the top of the
+#     grid, above the keyboard.
+#   - names are checked inside a card (childOf exercise_card): a bare ^NAME$ also matches the search field's own text.
+#   - pull to refresh starts on an exercise card, never on the chip row, and any filter left on is cleared first.
+appId: "${typeof APP_ID === 'undefined' ? 'app.repcoach.dev' : APP_ID}"
+name: Catalog - admin edit shows after refresh
+tags: [catalog, admin]
+---
+- evalScript: "${output.phase = typeof PHASE === 'undefined' ? 'before' : PHASE}"
+# FROM defaults like catalog-edit-refresh.sh's, so a plain run of the flows folder (scripts/e2e.sh) does the "before" half.
+- evalScript: "${output.from = typeof FROM === 'undefined' ? 'Bent Over Barbell Row' : FROM}"
+
+# ---- before: a fresh guest sees the exercise under its current name ----
+- runFlow:
+    when:
+      true: ${output.phase == 'before'}
+    commands:
+      - runFlow:
+          file: subflows/test_setup.yaml
+          env:
+            ONLINE: "true"
+      - tapOn: Workouts
+      - tapOn: Exercises # M05: Workouts opens on Programs; the library is the other side of the switch
+      - extendedWaitUntil:
+          visible:
+            id: exercises_grid
+          timeout: 15000
+      - runFlow:
+          file: subflows/exercises_search.yaml
+          env:
+            QUERY: ${output.from}
+      - extendedWaitUntil:
+          visible:
+            text: ^${output.from}$
+            childOf:
+              id: exercise_card
+          timeout: 10000
+      - takeScreenshot: edit-refresh-before
+
+# ---- after: the same install pulls the new catalog version and shows the new name ----
+- runFlow:
+    when:
+      true: ${output.phase == 'after'}
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible:
+            id: today_screen
+          timeout: 20000
+      - tapOn: Workouts
+      - tapOn: Exercises # a relaunch may open Workouts on Programs again
+      - extendedWaitUntil:
+          visible:
+            id: exercise_card
+          timeout: 15000
+      # Pull to refresh: drag the first card down (the grid is at the top, so the drag pulls the refresh indicator).
+      - swipe:
+          from:
+            id: exercise_card
+          direction: DOWN
+          duration: 800
+      - takeScreenshot: edit-refresh-pulling
+      - runFlow:
+          file: subflows/exercises_search.yaml
+          env:
+            QUERY: ${TO}
+      - extendedWaitUntil:
+          visible:
+            text: ^${TO}$
+            childOf:
+              id: exercise_card
+          timeout: 15000
+      - takeScreenshot: edit-refresh-after
+      # The old name is gone: searching it finds only the renamed exercise.
+      - runFlow:
+          file: subflows/exercises_search.yaml
+          env:
+            QUERY: ${output.from}
+      - extendedWaitUntil:
+          visible:
+            text: ^${TO}$
+            childOf:
+              id: exercise_card
+          timeout: 10000
+      - assertNotVisible:
+          text: ^${output.from}$
+          childOf:
+            id: exercise_card
+      - assertVisible:
+          id: exercises_count
+          text: 1 exercise
+      - tapOn:
+          text: ^${TO}$
+          childOf:
+            id: exercise_card
+      - extendedWaitUntil:
+          visible:
+            id: exercise_detail_name
+            text: ^${TO}$
+          timeout: 10000
+      - takeScreenshot: edit-refresh-detail
