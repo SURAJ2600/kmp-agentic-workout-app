@@ -1,0 +1,203 @@
+-- The on-device workout log (M05): a workout, the exercises in it and their sets. The phone is the source of truth;
+-- every write also adds an outbox row (Training.sq) in the same transaction so M06 can sync it. Times are UTC epoch
+-- millis. Synced rows are never deleted, only tombstoned (`deleted = 1`), so other devices learn about it.
+-- `server_version` is 0 until the row's first pull from the server (M06). No foreign keys to the catalog: an
+-- exercise hidden or replaced on the server must not break an old workout (that's why `exercise_name` is copied here).
+-- New tables arrive in migrations/2.sqm; migrations/3.sqm rebuilt `workout` with the full list of sources.
+
+CREATE TABLE workout (
+    id TEXT NOT NULL PRIMARY KEY, -- UUIDv7, made on the phone
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER, -- null while the workout is in progress
+    -- All the server allows, so workouts made on other devices (Today card, companion, import) can be pulled.
+    source TEXT NOT NULL CHECK (
+        source IN ('empty', 'program', 'exercise', 'today_card', 'companion', 'repeat', 'import')
+    ),
+    program_id TEXT,
+    title TEXT,
+    notes TEXT,
+    calories_est INTEGER, -- computed at finish (rules/Calories)
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_workout_state ON workout(deleted, ended_at, started_at);
+
+CREATE TABLE workout_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    workout_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    exercise_name TEXT NOT NULL, -- local copy: still shown if the catalog hides the exercise
+    position INTEGER NOT NULL,
+    notes TEXT,
+    rep_min INTEGER, -- the plan for this workout (program item or user setting); local only
+    rep_max INTEGER,
+    rest_seconds INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_workout_exercise_workout ON workout_exercise(workout_id, position);
+
+CREATE INDEX ix_workout_exercise_exercise ON workout_exercise(exercise_id);
+
+-- `set` is an SQL keyword, hence `workout_set` (the server's table is training.sets).
+CREATE TABLE workout_set (
+    id TEXT NOT NULL PRIMARY KEY,
+    workout_exercise_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'working' CHECK (kind IN ('warmup', 'working', 'drop', 'failure')),
+    reps INTEGER CHECK (reps BETWEEN 0 AND 1000),
+    weight_kg REAL CHECK (weight_kg BETWEEN 0 AND 9999.99), -- always kg, 2 decimals; shown in the user's unit
+    duration_seconds INTEGER CHECK (duration_seconds >= 0),
+    distance_m INTEGER CHECK (distance_m >= 0),
+    completed_at INTEGER, -- null = planned, not done yet
+    is_pr INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_workout_set_exercise ON workout_set(workout_exercise_id, position);
+
+-- ---- reads ----
+
+-- The unfinished workout this phone is running (its active_session row). A workout still open on another device
+-- arrives by sync without a session here, so it never becomes this phone's open session.
+activeWorkout:
+SELECT * FROM workout
+WHERE id = (SELECT workout_id FROM active_session WHERE id = 1) AND ended_at IS NULL AND deleted = 0;
+
+workoutById:
+SELECT * FROM workout WHERE id = ?;
+
+exercisesOf:
+SELECT * FROM workout_exercise WHERE workout_id = ? AND deleted = 0 ORDER BY position, id;
+
+-- Every live set of a workout, in course order (exercise position, then set position).
+setsOf:
+SELECT s.*
+FROM workout_set s
+JOIN workout_exercise we ON we.id = s.workout_exercise_id
+WHERE we.workout_id = ? AND we.deleted = 0 AND s.deleted = 0
+ORDER BY we.position, we.id, s.position, s.id;
+
+-- Completed sets of the last :sessions finished workouts that logged :exerciseId, newest workout first
+-- (by start time, not calendar day: progression, "Last time" and the PR baseline read this).
+historyOf:
+SELECT
+    w.id AS workout_id,
+    w.started_at,
+    s.id AS set_id,
+    s.kind,
+    s.reps,
+    s.weight_kg,
+    s.duration_seconds,
+    s.completed_at
+FROM workout_set s
+JOIN workout_exercise we ON we.id = s.workout_exercise_id
+JOIN workout w ON w.id = we.workout_id
+WHERE we.exercise_id = :exerciseId
+    AND w.deleted = 0 AND we.deleted = 0 AND s.deleted = 0
+    AND s.completed_at IS NOT NULL
+    AND w.id IN (
+        SELECT w2.id FROM workout w2
+        WHERE w2.ended_at IS NOT NULL AND w2.deleted = 0
+            AND EXISTS (
+                SELECT 1 FROM workout_exercise we2
+                JOIN workout_set s2 ON s2.workout_exercise_id = we2.id
+                WHERE we2.workout_id = w2.id AND we2.exercise_id = :exerciseId
+                    AND we2.deleted = 0 AND s2.deleted = 0 AND s2.completed_at IS NOT NULL
+            )
+        ORDER BY w2.started_at DESC, w2.id DESC
+        LIMIT :sessions
+    )
+ORDER BY w.started_at DESC, w.id DESC, we.position, s.position, s.id;
+
+-- "Best" on the exercise detail: the heaviest completed working set from a finished workout (more reps wins a tie).
+-- SQLite sorts NULL weights last, so a NULL weight here means no set has one (the repository then shows no Best).
+bestSetOf:
+SELECT s.reps, s.weight_kg, s.completed_at
+FROM workout_set s
+JOIN workout_exercise we ON we.id = s.workout_exercise_id
+JOIN workout w ON w.id = we.workout_id
+WHERE we.exercise_id = ? AND w.ended_at IS NOT NULL
+    AND w.deleted = 0 AND we.deleted = 0 AND s.deleted = 0
+    AND s.completed_at IS NOT NULL AND s.kind != 'warmup' AND s.reps >= 1
+ORDER BY s.weight_kg DESC, s.reps DESC, s.completed_at
+LIMIT 1;
+
+-- The newest finished workout of :split (the Today card repeats it, M07 D5). A workout's split is its program's when
+-- that program is on the phone, else the ppl_tag with the most completed sets (untagged sets ignored; a tie = none).
+latestFinishedOfSplit:
+SELECT w.id
+FROM workout w
+LEFT JOIN catalog_program p ON p.id = w.program_id
+WHERE w.ended_at IS NOT NULL AND w.deleted = 0
+    AND CASE WHEN p.id IS NOT NULL THEN p.split = :split
+        ELSE (
+            SELECT count(*)
+            FROM workout_exercise we
+            JOIN workout_set s ON s.workout_exercise_id = we.id
+            JOIN catalog_exercise e ON e.id = we.exercise_id
+            WHERE we.workout_id = w.id AND we.deleted = 0 AND s.deleted = 0 AND s.completed_at IS NOT NULL
+                AND e.ppl_tag = :split
+        ) > coalesce((
+            SELECT count(*)
+            FROM workout_exercise we
+            JOIN workout_set s ON s.workout_exercise_id = we.id
+            JOIN catalog_exercise e ON e.id = we.exercise_id
+            WHERE we.workout_id = w.id AND we.deleted = 0 AND s.deleted = 0 AND s.completed_at IS NOT NULL
+                AND e.ppl_tag IS NOT NULL AND e.ppl_tag != :split
+            GROUP BY e.ppl_tag
+            ORDER BY count(*) DESC
+            LIMIT 1
+        ), 0)
+    END
+ORDER BY w.started_at DESC, w.id DESC
+LIMIT 1;
+
+-- ---- writes (each one inside a transaction that also inserts its outbox row) ----
+
+upsertWorkout:
+INSERT OR REPLACE INTO workout VALUES ?;
+
+finishWorkout:
+UPDATE workout SET ended_at = :endedAt, calories_est = :caloriesEst, updated_at = :updatedAt WHERE id = :id;
+
+tombstoneWorkout:
+UPDATE workout SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+upsertWorkoutExercise:
+INSERT OR REPLACE INTO workout_exercise VALUES ?;
+
+tombstoneWorkoutExercise:
+UPDATE workout_exercise SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+upsertSet:
+INSERT OR REPLACE INTO workout_set VALUES ?;
+
+-- Only a planned set: completing twice changes nothing the second time.
+completeSet:
+UPDATE workout_set SET completed_at = :completedAt, updated_at = :updatedAt WHERE id = :id AND completed_at IS NULL;
+
+uncompleteSet:
+UPDATE workout_set SET completed_at = NULL, is_pr = 0, updated_at = :updatedAt WHERE id = :id;
+
+markPr:
+UPDATE workout_set SET is_pr = :isPr, updated_at = :updatedAt WHERE id = :id;
+
+tombstoneSet:
+UPDATE workout_set SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+-- Sets never completed in a workout: tombstoned one by one at finish (each needs its own outbox row).
+plannedSetIdsOf:
+SELECT s.id
+FROM workout_set s
+JOIN workout_exercise we ON we.id = s.workout_exercise_id
+WHERE we.workout_id = ? AND s.deleted = 0 AND s.completed_at IS NULL;

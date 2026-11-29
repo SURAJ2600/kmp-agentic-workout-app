@@ -1,0 +1,2294 @@
+
+=== PAGE 1 ===
+Intelligent Workout Logger — Database 
+Design
+Nov 16, 2026 · ​the owner · Companion to the V1 PRD and the System Design
+Purpose, sources and scope
+This document specifies the PostgreSQL database behind the app: every schema and
+table, how they relate, the rules that keep money and access correct, how the database
+runs on Google Cloud, and how to run it on your laptop with Docker. It is written to be
+implemented directly: the SQL here is the starting point for the first Flyway migrations.
+Sources
+The V1 PRD: features, cohorts, admin panel, privacy rules.
+The System Design: modules, API, sync, billing, credits, AI pipeline, infrastructure.
+Scope
+How to read the table definitions
+Each schema section has a short explanation, the SQL for its tables, and notes on the less
+obvious choices. Columns common to many tables ( created_at , sync columns) are
+defined once in Conventions.
+In scope
+Out of scope
+The server database (Cloud SQL for
+PostgreSQL)
+The phone's local SQLDelight database (it
+mirrors the synced training tables; covered
+in the System Design)
+Tables for every Launch V1 feature, plus
+columns that make V1.1 and V2 additive
+Analytics data (lives in PostHog)
+Integrity rules, indexes, roles, retention and
+deletion
+Files (photos, imports, exports live in Cloud
+Storage; only references are stored here)
+Cloud SQL setup and local Docker setup
+Firebase user records (Firebase
+Authentication owns credentials)
+Intelligent Workout Logger — Database Design
+Page 1 of 53
+
+=== PAGE 2 ===
+Gap analysis
+The System Design lists about 35 tables at a high level. Walking every PRD requirement
+and every System Design flow against that list turned up the gaps below. Each is resolved
+in this document; none changes product behavior.
+Requirement (source)
+Gap found
+Resolution
+Onboarding injuries via
+body map (PRD)
+No place for
+onboarding
+injuries
+Saved as memory.memories rows with
+source = 'onboarding' , so the companion
+and memory screen see one list
+Per-type notification
+settings, quiet hours
+(PRD)
+Not modeled
+notifications.notification_settings
+"Usual training time" for
+nudges (PRD)
+Not modeled
+training.training_patterns ,
+recomputed after each synced workout
+Rest-timer default per
+exercise, adjustable
+(PRD)
+Not modeled
+training.user_exercise_settings
+(synced)
+Report a companion
+reply with a reason
+(PRD)
+Only a boolean
+on messages
+companion.message_reports with reason
+and review status
+Older chat summarized
+for context (System
+Design)
+Not modeled
+companion.conversation_summaries
+7-day history summary
+cached per user
+(System Design)
+Not modeled
+training.history_summaries (JSON,
+rebuilt on sync)
+Memory consolidation
+logged (System Design)
+Not modeled
+memory.memory_events (append-only)
+Idempotency-Key
+replay for writes
+(System Design)
+Not modeled
+ops.idempotency_keys with 24-hour
+expiry
+Intelligent Workout Logger — Database Design
+Page 2 of 53
+
+=== PAGE 3 ===
+Requirement (source)
+Gap found
+Resolution
+/v1/config : minimum
+version, flags (System
+Design)
+Only kill switches
+ops.app_config (key-value, audited)
+Export and deletion
+requests and their
+status (PRD)
+Not modeled
+identity.data_requests
+Time-zone change at
+most once a day
+(System Design)
+Not modeled
+users.timezone_changed_at
+Trial abuse checks from
+the same device (PRD)
+Not modeled
+Hashed install ID on identity.devices
+Unmatched exercises in
+Hevy/Strong imports
+(PRD)
+Only an imports
+row
+training.import_items for the review
+screen
+Creator offer codes and
+revenue share (PRD,
+System Design)
+Only on cohorts
+growth.creators and
+growth.creator_offers ; redemptions
+from RevenueCat events
+Help articles editable in
+admin (PRD)
+Listed
+Kept; versioned by ops.app_config key
+help_version
+Email of invited admin
+before first sign-in
+(PRD)
+Covered by
+invites
+Kept; admin_users row created on
+acceptance
+Plan periods
+(decision)
+Plans assumed
+two periods
+store_products.period allows P1W , P1M ,
+P1Y
+Units kg or lb (PRD)
+Not explicit
+Weight always stored in kg
+( numeric(6,2) ); unit is a display setting on
+users
+Personal records and
+progression (PRD)
+Records listed;
+progression not
+Progression is computed from sets on the
+phone; only records are stored
+PDF reports (PRD)
+—
+Generated on the phone; nothing stored
+Intelligent Workout Logger — Database Design
+Page 3 of 53
+
+=== PAGE 4 ===
+A few questions came out of this analysis; they're listed under Open questions, with
+defaults assumed in the design.
+Technology choices and conventions
+Engine and extensions
+PostgreSQL 16 on Cloud SQL (or the newest version Cloud SQL offers when you start;
+nothing here needs more than 16). The same major version runs locally in Docker.
+Extensions: citext (case-insensitive emails), pg_trgm (fuzzy exercise search and
+import name matching), vector (pgvector, created now, used later for memory
+search), pg_stat_statements (query performance), pgcrypto (HMAC for
+anonymized IDs).
+UUIDv7 IDs are generated by the application (Kotlin), not the database, so phones and
+servers create IDs the same way.
+Naming and types
+Requirement (source)
+Gap found
+Resolution
+Email: service emails,
+admin messages,
+campaigns,
+preferences,
+unsubscribe (PRD)
+Not modeled
+New messaging schema: templates,
+automations, campaigns, messages, events,
+suppressions, preferences
+Rule
+Example
+One schema per module
+identity , catalog , training , sync ,
+companion , memory , ai , billing , credits ,
+notifications , admin , growth , reporting ,
+ops
+Tables plural, snake_case; columns
+snake_case
+training.workout_exercises.exercise_id
+Primary key id uuid (UUIDv7); users
+keyed by Firebase ID
+identity.users.id text
+Intelligent Workout Logger — Database Design
+Page 4 of 53
+
+=== PAGE 5 ===
+Shared columns
+Every table has created_at . Mutable tables also have updated_at , kept current by a
+trigger. Tables that sync to phones add three more:
+-- added to every synced table
+updated_at      timestamptz not null default now(),  -- phone's clock at last 
+edit
+server_version  bigint      not null,                -- from 
+sync.server_version_seq
+deleted         boolean     not null default false   -- tombstone instead of 
+DELETE
+Shared functions
+create sequence sync.server_version_seq;
+-- stamps synced rows with a new, globally increasing version on every write
+create function sync.stamp_server_version() returns trigger language plpgsql 
+as $$
+Rule
+Example
+Timestamps timestamptz , always UTC
+created_at timestamptz not null default
+now()
+Money as integer micro-dollars
+cost_micros bigint (1 USD = 1,000,000)
+Credits as integers
+allowance int
+Weight in kilograms
+weight_kg numeric(6,2)
+Fixed value lists as text + CHECK
+check (status in
+('active','blocked','deleting')) — easier
+to change in a migration than Postgres enums
+Flexible payloads as jsonb
+chat_messages.cards ,
+subscription_events.raw
+Foreign keys named
+<table>_<column>_fkey (Postgres
+default); indexes
+ix_<table>_<columns>
+ix_sets_workout_exercise_id
+Intelligent Workout Logger — Database Design
+Page 5 of 53
+
+=== PAGE 6 ===
+begin
+  new.server_version := nextval('sync.server_version_seq');
+  return new;
+end $$;
+-- keeps updated_at current on non-synced mutable tables
+create function ops.touch_updated_at() returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+-- blocks UPDATE and DELETE on append-only tables
+create function ops.reject_change() returns trigger language plpgsql as $$
+begin
+  raise exception 'table %.% is append-only', tg_table_schema, tg_table_name;
+end $$;
+Each synced table gets before insert or update ... execute function
+sync.stamp_server_version() . Each append-only table gets before update or delete
+... execute function ops.reject_change() . The privacy deletion job is the one
+exception: the trigger lets its database role anonymize user IDs and remove memory
+history (see Integrity and Security).
+Foreign keys across schemas
+Modules don't query each other's tables in application code, but foreign keys across
+schemas are allowed and used, because integrity matters more than strict separation.
+Almost every user-owned table references identity.users(id) .
+Domain map and relationships
+identity.users is the root of the model: nearly every other row belongs to a user. The
+catalog is the other shared parent — workouts and records point at exercises. Arrows
+point from the referencing schema to the table it references.
+Intelligent Workout Logger — Database Design
+Page 6 of 53
+
+=== PAGE 7 ===
+Key relationships
+schema map · 9 schema groups, arrows point to the referenced table
+Parent → child
+Cardinality
+On parent delete
+users → user_profiles
+1 : 1
+Cascade
+users → consents, devices,
+data_requests
+1 : many
+Cascade
+users → workouts →
+workout_exercises → sets
+1 : many at each level
+Cascade
+exercises → workout_exercises,
+personal_records,
+user_exercise_settings
+1 : many
+Restrict (exercises are
+hidden, never deleted)
+programs → program_items ←
+exercises
+many : many through
+program_items
+Cascade from programs;
+restrict from exercises
+Intelligent Workout Logger — Database Design
+Page 7 of 53
+
+=== PAGE 8 ===
+Append-only tables don't have foreign keys to users. subscription_events ,
+credit_ledger , ai_calls and audit_log store user_id as plain text. When an
+account is deleted, the privacy job replaces that ID with an anonymous one; a foreign key
+would either block the deletion or try to rewrite rows the append-only trigger protects.
+Identity schema
+Accounts, onboarding answers, consents, devices, and export or deletion requests.
+create schema identity;
+create table identity.users (
+  id                   text primary key,                 -- Firebase user ID
+  email                citext unique,                    -- null for guests
+Parent → child
+Cardinality
+On parent delete
+users → companions
+1 : 1
+Cascade
+users → chat_messages →
+message_reports
+1 : many
+Cascade
+users → memories;
+chat_messages → memories
+(source)
+1 : many
+Cascade from users; set
+null from messages
+users → entitlement_state
+1 : 1
+Cascade
+store_products →
+entitlement_state
+1 : many
+Restrict
+cohorts → grants ← users
+Cohort has many grants;
+user has many grants
+Restrict from cohorts
+(they're archived);
+cascade from users
+users → credit_days
+1 : many (one per local day)
+Cascade
+ai_calls → credit_ledger
+1 : many
+No delete (both append-
+only)
+creators → creator_offers
+1 : many
+Restrict
+admin_users → audit_log
+1 : many
+No delete (admins are
+suspended, not removed)
+Intelligent Workout Logger — Database Design
+Page 8 of 53
+
+=== PAGE 9 ===
+  auth_provider        text not null default 'anonymous'
+                       check (auth_provider in 
+('anonymous','apple','google','password')),
+  display_name         text,
+  country              char(2),                          -- ISO country, from 
+store or locale
+  timezone             text not null default 'UTC',      -- IANA name, e.g. 
+'Asia/Kuala_Lumpur'
+  timezone_changed_at  timestamptz,
+  units                text not null default 'kg' check (units in 
+('kg','lb')),
+  status               text not null default 'active'
+                       check (status in ('active','blocked','deleting')),
+  blocked_reason       text,
+  deletion_requested_at timestamptz,
+  last_active_at       timestamptz,
+  created_at           timestamptz not null default now(),
+  updated_at           timestamptz not null default now()
+);
+create index ix_users_status on identity.users (status) where status <> 
+'active';
+create table identity.user_profiles (
+  user_id          text primary key references identity.users(id) on delete 
+cascade,
+  goal             text check (goal in 
+('build_muscle','lose_fat','get_stronger','general_fitness')),
+  experience       text check (experience in 
+('new','under_1y','1_3y','over_3y')),
+  days_per_week    smallint check (days_per_week between 1 and 7),
+  session_minutes  smallint check (session_minutes between 10 and 240),
+  location_type    text check (location_type in 
+('full_gym','home_dumbbells','bodyweight')),
+  height_cm        numeric(5,1),
+  weight_kg        numeric(6,2),                       -- latest; used for 
+calorie estimates
+  birth_year       smallint,
+  sex              text check (sex in 
+('female','male','other','undisclosed')),
+  onboarding_completed_at timestamptz,
+  updated_at       timestamptz not null default now()
+);
+Intelligent Workout Logger — Database Design
+Page 9 of 53
+
+=== PAGE 10 ===
+create table identity.consents (
+  id              uuid primary key,
+  user_id         text not null references identity.users(id) on delete 
+cascade,
+  kind            text not null check (kind in 
+('health_ai','analytics','ad_tracking','push','terms','privacy','marketing_em
+ail')),
+  granted         boolean not null,
+  policy_version  text not null,                       -- e.g. 'privacy-2026-
+11'
+  source          text not null check (source in ('ios','android','web')),
+  created_at      timestamptz not null default now()
+);
+-- every change is a new row; the latest row per (user_id, kind) is the 
+current state
+create index ix_consents_user_kind on identity.consents (user_id, kind, 
+created_at desc);
+create table identity.devices (
+  id               uuid primary key,
+  user_id          text not null references identity.users(id) on delete 
+cascade,
+  install_id_hash  text not null,                      -- SHA-256 of a per-
+install ID, for trial-abuse checks
+  platform         text not null check (platform in ('ios','android')),
+  model            text,
+  os_version       text,
+  app_version      text,
+  push_token       text,
+  push_enabled     boolean not null default false,
+  last_seen_at     timestamptz not null default now(),
+  created_at       timestamptz not null default now(),
+  unique (user_id, install_id_hash)
+);
+create index ix_devices_install on identity.devices (install_id_hash);
+create unique index ix_devices_push_token on identity.devices (push_token) 
+where push_token is not null;
+create table identity.data_requests (
+  id            uuid primary key,
+  user_id       text not null references identity.users(id) on delete 
+cascade,
+  kind          text not null check (kind in ('export','deletion')),
+Intelligent Workout Logger — Database Design
+Page 10 of 53
+
+=== PAGE 11 ===
+  status        text not null default 'queued' check (status in 
+('queued','running','done','failed')),
+  file_path     text,                                  -- Cloud Storage 
+object for exports
+  due_at        timestamptz,                           -- deletion: 
+requested_at + 30 days
+  completed_at  timestamptz,
+  error         text,
+  created_at    timestamptz not null default now()
+);
+create index ix_data_requests_due on identity.data_requests (kind, status, 
+due_at);
+Notes
+A guest has a users row from the first POST /v1/me ; linking to Apple, Google or
+email updates auth_provider and email on the same row.
+consents is insert-only by convention so the history of what a user agreed to is
+preserved, which GDPR expects you to be able to show.
+When a deletion completes, the users row itself is deleted, which cascades to every
+table that references it; data_requests rows go with it, and a separate anonymized
+completion record is written to admin.audit_log .
+blocked_reason is visible only in the admin panel.
+Catalog schema
+The exercise library and program templates, managed in the admin panel and shipped to
+phones by catalog version.
+create schema catalog;
+create table catalog.exercises (
+  id                 uuid primary key,
+  slug               text not null unique,              -- stable key, e.g. 
+'barbell-bench-press'
+  source_key         text unique,                       -- original dataset 
+ID, for re-imports
+  name               text not null,
+  body_part          text not null,                     -- chest, back, 
+shoulders, arms, legs, core, full_body, cardio
+  ppl_tag            text check (ppl_tag in 
+Intelligent Workout Logger — Database Design
+Page 11 of 53
+
+=== PAGE 12 ===
+('push','pull','legs','core','cardio','full_body')),
+  primary_muscles    text[] not null default '{}',
+  secondary_muscles  text[] not null default '{}',
+  equipment          text not null,                     -- fixed vocabulary 
+shared with photo analysis
+  level              text not null check (level in 
+('beginner','intermediate','expert')),
+  category           text not null,                     -- strength, 
+stretching, plyometrics, cardio, ...
+  force              text check (force in ('push','pull','static')),
+  mechanic           text check (mechanic in ('compound','isolation')),
+  met                numeric(4,1),                      -- calorie estimate 
+factor
+  default_rest_seconds smallint not null default 90,
+  instructions       jsonb not null default '[]',       -- ordered list of 
+steps
+  contraindications  text[] not null default '{}',      -- joints/muscles at 
+risk: 'lower_back', 'knee', ...
+  alternative_ids    uuid[] not null default '{}',      -- suggested swaps
+  status             text not null default 'draft' check (status in 
+('draft','published','hidden')),
+  featured           boolean not null default false,
+  catalog_version    bigint not null,                   -- version in which 
+this row last changed; 0 = never published (set by the publish step)
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+create index ix_exercises_status_body on catalog.exercises (status, 
+body_part);
+create index ix_exercises_version on catalog.exercises (catalog_version);
+create index ix_exercises_name_trgm on catalog.exercises using gin (name 
+gin_trgm_ops);
+create index ix_exercises_muscles on catalog.exercises using gin 
+(primary_muscles);
+create table catalog.exercise_media (
+  id           uuid primary key,
+  exercise_id  uuid not null references catalog.exercises(id) on delete 
+cascade,
+  kind         text not null default 'image' check (kind in 
+('image','video')),
+  object_path  text not null,                           -- path in the media 
+bucket
+Intelligent Workout Logger — Database Design
+Page 12 of 53
+
+=== PAGE 13 ===
+  position     smallint not null,
+  created_at   timestamptz not null default now(),
+  unique (exercise_id, position)
+);
+create table catalog.programs (
+  id               uuid primary key,
+  slug             text not null unique,
+  name             text not null,
+  split            text not null check (split in 
+('push','pull','legs','upper','lower','full_body')),
+  level            text not null check (level in 
+('beginner','intermediate')),
+  location_type    text not null check (location_type in 
+('full_gym','home_dumbbells','bodyweight')),
+  description      text,
+  status           text not null default 'draft' check (status in 
+('draft','published','hidden')),
+  catalog_version  bigint not null,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+create table catalog.program_items (
+  id            uuid primary key,
+  program_id    uuid not null references catalog.programs(id) on delete 
+cascade,
+  exercise_id   uuid not null references catalog.exercises(id) on delete 
+restrict,
+  position      smallint not null,
+  sets          smallint not null check (sets between 1 and 10),
+  rep_min       smallint not null,
+  rep_max       smallint not null check (rep_max >= rep_min),
+  rest_seconds  smallint,
+  unique (program_id, position)
+);
+create table catalog.catalog_versions (
+  version       bigserial primary key,
+  published_by  uuid,                                   -- admin user
+  note          text,
+  published_at  timestamptz not null default now()
+);
+Intelligent Workout Logger — Database Design
+Page 13 of 53
+
+=== PAGE 14 ===
+How catalog versions work: editing a draft doesn't affect phones. When an admin
+presses Publish, the server inserts a catalog_versions row and stamps every changed
+exercise and program with that version in one transaction. GET /v1/catalog?since=41
+returns published or newly hidden rows with catalog_version > 41 ; hidden ones tell
+the phone to remove them from the library (old workouts keep their reference).
+Training and sync schemas
+The user's training data. Five tables sync with phones (workouts, workout exercises, sets,
+personal records, exercise settings); the rest are server-side helpers. Every synced child
+table repeats user_id , so a pull is one indexed range scan per table instead of a join.
+create schema training;
+create schema sync;
+create table training.workouts (
+  id              uuid primary key,                     -- created on the 
+phone
+  user_id         text not null references identity.users(id) on delete 
+cascade,
+  started_at      timestamptz not null,
+  ended_at        timestamptz,
+  source          text not null check (source in 
+('empty','program','today_card','companion','repeat','import')),
+  program_id      uuid references catalog.programs(id),
+  title           text,
+  notes           text,
+  calories_est    integer,                              -- computed on the 
+phone at finish
+  updated_at      timestamptz not null default now(),
+  server_version  bigint not null,
+  deleted         boolean not null default false,
+  created_at      timestamptz not null default now()
+);
+create index ix_workouts_user_version on training.workouts (user_id, 
+server_version);
+create index ix_workouts_user_started on training.workouts (user_id, 
+started_at desc) where not deleted;
+create table training.workout_exercises (
+  id              uuid primary key,
+Intelligent Workout Logger — Database Design
+Page 14 of 53
+
+=== PAGE 15 ===
+  workout_id      uuid not null references training.workouts(id) on delete 
+cascade,
+  user_id         text not null references identity.users(id) on delete 
+cascade,
+  exercise_id     uuid not null references catalog.exercises(id) on delete 
+restrict,
+  position        smallint not null,
+  notes           text,
+  updated_at      timestamptz not null default now(),
+  server_version  bigint not null,
+  deleted         boolean not null default false,
+  created_at      timestamptz not null default now()
+);
+create index ix_workout_exercises_user_version on training.workout_exercises 
+(user_id, server_version);
+create index ix_workout_exercises_workout on training.workout_exercises 
+(workout_id);
+create index ix_workout_exercises_user_exercise on training.workout_exercises 
+(user_id, exercise_id);
+create table training.sets (
+  id                   uuid primary key,
+  workout_exercise_id  uuid not null references 
+training.workout_exercises(id) on delete cascade,
+  user_id              text not null references identity.users(id) on delete 
+cascade,
+  position             smallint not null,
+  kind                 text not null default 'working' check (kind in 
+('warmup','working','drop','failure')),
+  reps                 smallint check (reps between 0 and 1000),
+  weight_kg            numeric(6,2) check (weight_kg >= 0),
+  duration_seconds     integer check (duration_seconds >= 0),
+  distance_m           integer check (distance_m >= 0),
+  completed_at         timestamptz,
+  is_pr                boolean not null default false,
+  updated_at           timestamptz not null default now(),
+  server_version       bigint not null,
+  deleted              boolean not null default false,
+  created_at           timestamptz not null default now()
+);
+create index ix_sets_user_version on training.sets (user_id, server_version);
+create index ix_sets_workout_exercise on training.sets (workout_exercise_id);
+Intelligent Workout Logger — Database Design
+Page 15 of 53
+
+=== PAGE 16 ===
+create table training.personal_records (
+  id              uuid primary key,
+  user_id         text not null references identity.users(id) on delete 
+cascade,
+  exercise_id     uuid not null references catalog.exercises(id) on delete 
+restrict,
+  kind            text not null check (kind in 
+('max_weight','e1rm','max_reps_at_weight','max_duration')),
+  value           numeric(8,2) not null,
+  set_id          uuid references training.sets(id) on delete set null,
+  achieved_at     timestamptz not null,
+  updated_at      timestamptz not null default now(),
+  server_version  bigint not null,
+  deleted         boolean not null default false,
+  created_at      timestamptz not null default now()
+);
+create index ix_prs_user_version on training.personal_records (user_id, 
+server_version);
+create index ix_prs_user_exercise on training.personal_records (user_id, 
+exercise_id, kind);
+create table training.user_exercise_settings (
+  id              uuid primary key,
+  user_id         text not null references identity.users(id) on delete 
+cascade,
+  exercise_id     uuid not null references catalog.exercises(id) on delete 
+restrict,
+  rest_seconds    smallint,
+  rep_min         smallint,
+  rep_max         smallint,
+  increment_kg    numeric(4,2),                         -- overrides the 
+default 2.5 / 5 kg rule
+  updated_at      timestamptz not null default now(),
+  server_version  bigint not null,
+  deleted         boolean not null default false,
+  created_at      timestamptz not null default now(),
+  unique (user_id, exercise_id)
+);
+create index ix_ues_user_version on training.user_exercise_settings (user_id, 
+server_version);
+-- server-side helpers (not synced)
+create table training.imports (
+Intelligent Workout Logger — Database Design
+Page 16 of 53
+
+=== PAGE 17 ===
+  id            uuid primary key,
+  user_id       text not null references identity.users(id) on delete 
+cascade,
+  source        text not null check (source in ('hevy','strong','csv')),
+  status        text not null default 'uploaded'
+                check (status in 
+('uploaded','parsing','needs_review','importing','done','failed')),
+  file_path     text not null,
+  workouts_found int, matched int, unmatched int,
+  error         text,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create table training.import_items (
+  id                 uuid primary key,
+  import_id          uuid not null references training.imports(id) on delete 
+cascade,
+  source_name        text not null,                     -- exercise name as 
+written in the file
+  exercise_id        uuid references catalog.exercises(id),  -- null until 
+matched or chosen
+  match_confidence   real,
+  occurrences        int not null,
+  unique (import_id, source_name)
+);
+create table training.training_patterns (
+  user_id           text primary key references identity.users(id) on delete 
+cascade,
+  usual_start_local time,                               -- typical workout 
+start, local time
+  usual_days        smallint[],                         -- ISO weekdays, 1 = 
+Monday
+  last_workout_at   timestamptz,
+  computed_at       timestamptz not null default now()
+);
+create table training.history_summaries (
+  user_id      text primary key references identity.users(id) on delete 
+cascade,
+  summary      jsonb not null,                          -- 7-day summary used 
+in companion context
+Intelligent Workout Logger — Database Design
+Page 17 of 53
+
+=== PAGE 18 ===
+  token_count  int not null,
+  computed_at  timestamptz not null default now()
+);
+-- makes sync pushes idempotent
+create table sync.applied_changes (
+  change_id   uuid primary key,                         -- generated per 
+change on the phone
+  user_id     text not null references identity.users(id) on delete cascade,
+  applied_at  timestamptz not null default now()
+);
+create index ix_applied_changes_applied_at on sync.applied_changes 
+(applied_at);
+Notes
+All five synced tables get the sync.stamp_server_version trigger.
+Tombstoned rows ( deleted = true ) are purged after 90 days by a nightly job; a
+phone that hasn't synced for longer does a full re-download instead of a delta.
+sync.applied_changes rows older than 30 days are purged; a phone never retries a
+push that old.
+Weight is stored in kilograms with two decimals, which represents both 2.5 kg and 5 lb
+plates exactly enough (5 lb = 2.27 kg).
+Companion, memory and AI gateway schemas
+create schema companion;
+create schema memory;
+create schema ai;
+-- personas managed in the admin panel
+create table companion.persona_presets (
+  id             uuid primary key,
+  key            text not null unique,                  -- 'coach', 
+'hype_friend', 'calm_mentor', 'drill_sergeant'
+  name           text not null,
+  description    text not null,
+  system_prompt  text not null,
+  sample_lines   jsonb not null default '[]',
+  active         boolean not null default true,
+  version        int not null default 1,                -- bumped on every 
+Intelligent Workout Logger — Database Design
+Page 18 of 53
+
+=== PAGE 19 ===
+prompt change (audited)
+  updated_at     timestamptz not null default now()
+);
+create table companion.companions (
+  user_id            text primary key references identity.users(id) on delete 
+cascade,
+  name               text not null,
+  emoji              text not null,
+  persona_preset_id  uuid not null references companion.persona_presets(id),
+  tone               smallint not null default 50 check (tone between 0 and 
+100),  -- gentle 0 .. tough 100
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+create table companion.chat_messages (
+  id                uuid primary key,                   -- generated on the 
+phone for user messages
+  user_id           text not null references identity.users(id) on delete 
+cascade,
+  role              text not null check (role in 
+('user','assistant','system_notice')),
+  kind              text not null default 'chat' check (kind in 
+('chat','proactive','voice_log','photo')),
+  content           text not null,
+  photo_path        text,                               -- Cloud Storage 
+object; gone after 1 day
+  cards             jsonb not null default '[]',        -- plan, log-confirm, 
+memory chips
+  reply_to_id       uuid references companion.chat_messages(id) on delete set 
+null,
+  status            text not null default 'complete' check (status in 
+('streaming','complete','failed','blocked')),
+  credits_charged   int not null default 0,
+  created_at        timestamptz not null default now()
+);
+create index ix_chat_user_created on companion.chat_messages (user_id, 
+created_at desc);
+create table companion.message_reports (
+  id           uuid primary key,
+  message_id   uuid not null references companion.chat_messages(id) on delete 
+Intelligent Workout Logger — Database Design
+Page 19 of 53
+
+=== PAGE 20 ===
+cascade,
+  user_id      text not null references identity.users(id) on delete cascade,
+  reason       text not null check (reason in 
+('unsafe','wrong','offensive','not_helpful','other')),
+  comment      text,
+  review_status text not null default 'open' check (review_status in 
+('open','reviewed','actioned')),
+  reviewed_by  uuid,
+  created_at   timestamptz not null default now()
+);
+create index ix_reports_open on companion.message_reports (review_status, 
+created_at) where review_status = 'open';
+create table companion.conversation_summaries (
+  user_id          text primary key references identity.users(id) on delete 
+cascade,
+  summary          text not null,                       -- summary of 
+messages older than the last 20
+  covers_until_id  uuid not null,                       -- last message 
+included
+  updated_at       timestamptz not null default now()
+);
+create table memory.memories (
+  id                 uuid primary key,
+  user_id            text not null references identity.users(id) on delete 
+cascade,
+  category           text not null check (category in 
+('injury','goal','equipment','preference','diet','schedule','other')),
+  text               text not null,
+  entities           text[] not null default '{}',      -- exercise slugs, 
+muscles, joints
+  severity           text check (severity in ('low','medium','high')),
+  confidence         real not null default 1.0,
+  source             text not null check (source in 
+('onboarding','chat','photo','user_edit','consolidation')),
+  source_message_id  uuid references companion.chat_messages(id) on delete 
+set null,
+  gym_label          text,                              -- equipment 
+memories: 'Home', 'FitHub KL'
+  status             text not null default 'active' check (status in 
+('active','archived')),
+  expires_at         timestamptz,
+Intelligent Workout Logger — Database Design
+Page 20 of 53
+
+=== PAGE 21 ===
+  embedding          vector(768),                       -- unused in V1; 
+dimension fixed when the model is chosen
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+create index ix_memories_user_active on memory.memories (user_id, category) 
+where status = 'active';
+create index ix_memories_entities on memory.memories using gin (entities);
+create table memory.memory_events (
+  id          bigint generated always as identity primary key,
+  memory_id   uuid not null,
+  user_id     text not null,
+  action      text not null check (action in 
+('created','updated','merged','expired','archived','deleted','undone')),
+  actor       text not null check (actor in 
+('companion','user','consolidation','admin')),
+  before      jsonb,
+  after       jsonb,
+  created_at  timestamptz not null default now()
+);
+create index ix_memory_events_user on memory.memory_events (user_id, 
+created_at desc);
+create table ai.model_prices (
+  model                   text primary key,             -- OpenRouter model 
+ID
+  input_micros_per_mtok   bigint not null,
+  output_micros_per_mtok  bigint not null,
+  image_micros            bigint not null default 0,
+  source                  text not null check (source in 
+('openrouter_sync','manual')),
+  updated_at              timestamptz not null default now()
+);
+create table ai.model_routes (
+  task             text primary key check (task in 
+('chat','photo','memory_upkeep','proactive','report_summary')),
+  primary_model    text not null references ai.model_prices(model),
+  fallback_model   text references ai.model_prices(model),
+  max_output_tokens int not null,
+  max_cost_micros  bigint not null,
+  enabled          boolean not null default true,
+Intelligent Workout Logger — Database Design
+Page 21 of 53
+
+=== PAGE 22 ===
+  updated_by       uuid,
+  updated_at       timestamptz not null default now()
+);
+create table ai.ai_calls (
+  id                 uuid primary key,
+  user_id            text,                              -- null for system 
+tasks; anonymized on deletion
+  task               text not null,
+  model              text not null,
+  attempt            smallint not null default 1,       -- 2 = fallback
+  message_id         uuid,                              -- chat message this 
+call served
+  input_tokens       int not null default 0,
+  output_tokens      int not null default 0,
+  image_count        smallint not null default 0,
+  cost_micros        bigint not null default 0,         -- includes the 
+gateway fee
+  credits_charged    int not null default 0,
+  billed_to          text not null check (billed_to in ('user','system')),
+  latency_ms         int,
+  first_token_ms     int,
+  status             text not null check (status in 
+('ok','error','timeout','blocked','cancelled')),
+  error_code         text,
+  created_at         timestamptz not null default now()
+);
+create index ix_ai_calls_created on ai.ai_calls (created_at);
+create index ix_ai_calls_user_created on ai.ai_calls (user_id, created_at 
+desc);
+create table ai.kill_switches (
+  key         text primary key,                         -- 'companion', 
+'task:photo', 'model:<id>'
+  enabled     boolean not null default false,           -- true = switched 
+OFF for users
+  reason      text,
+  changed_by  uuid,
+  changed_at  timestamptz not null default now()
+);
+Notes
+Intelligent Workout Logger — Database Design
+Page 22 of 53
+
+=== PAGE 23 ===
+ai_calls and memory_events are append-only (trigger). Prompts and replies are
+never stored in ai_calls .
+Chat messages older than 12 months are deleted nightly; conversation_summaries
+keeps context without keeping old text.
+memory.memories keeps edits in place (users must be able to change and delete
+them); memory_events keeps the history of what changed and who changed it.
+The embedding column costs nothing while null. When vector search is switched on,
+an HNSW index is added in a migration.
+Billing and credits schemas
+The ledger of store events, the derived current access, free access grants, and the daily
+credit accounts.
+create schema billing;
+create schema credits;
+create table billing.store_products (
+  id               uuid primary key,
+  store            text not null check (store in ('app_store','play_store')),
+  product_id       text not null,                       -- 
+'companion_monthly' or Play subscription ID
+  base_plan_id     text,                                -- Play base plan: 
+'weekly' | 'monthly' | 'yearly'
+  plan_name        text not null,                       -- shown in app and 
+admin
+  period           text not null check (period in ('P1W','P1M','P1Y')),
+  entitlement      text not null default 'companion',
+  daily_credits    int not null default 0 check (daily_credits >= 0),
+  topups_allowed   boolean not null default false,      -- V2
+  active           boolean not null default true,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  unique nulls not distinct (store, product_id, base_plan_id)  -- Apple rows 
+have no base plan
+);
+create table billing.country_tiers (
+  country_code  char(2) primary key,
+  tier          smallint not null,                    -- [redacted: business detail]
+Intelligent Workout Logger — Database Design
+Page 23 of 53
+
+=== PAGE 24 ===
+  updated_at    timestamptz not null default now()
+);
+-- the subscription ledger: one row per RevenueCat event, never changed
+create table billing.subscription_events (
+  event_id         text primary key,                    -- RevenueCat event 
+ID (or 'reconcile:<uuid>')
+  user_id          text,                                -- Firebase user ID; 
+anonymized on deletion
+  type             text not null,                       -- RevenueCat event 
+type, stored as sent
+  store            text,
+  product_id       text,
+  period_type      text,                                -- trial, intro, 
+normal
+  event_at         timestamptz not null,
+  period_end_at    timestamptz,
+  price_local      numeric(12,2),
+  currency         char(3),
+  price_usd_micros bigint,
+  country          char(2),
+  offer_code       text,                                -- creator offer, if 
+redeemed
+  environment      text not null check (environment in 
+('production','sandbox')),
+  raw              jsonb not null,                      -- full payload for 
+audits and replays
+  received_at      timestamptz not null default now()
+);
+create index ix_sub_events_user on billing.subscription_events (user_id, 
+event_at desc);
+create index ix_sub_events_event_at on billing.subscription_events 
+(event_at);
+-- current access from the store, recomputed from RevenueCat; never edited by 
+hand
+create table billing.entitlement_state (
+  user_id           text primary key references identity.users(id) on delete 
+cascade,
+  status            text not null check (status in 
+('none','trial','active','grace','billing_issue','cancelled_active','expired'
+,'refunded','paused')),
+  store_product_id  uuid references billing.store_products(id) on delete 
+Intelligent Workout Logger — Database Design
+Page 24 of 53
+
+=== PAGE 25 ===
+restrict,
+  period_end_at     timestamptz,
+  will_renew        boolean not null default false,
+  in_grace          boolean not null default false,
+  trial_used        boolean not null default false,
+  last_event_id     text,
+  recomputed_at     timestamptz not null default now()
+);
+create index ix_entitlement_active on billing.entitlement_state (status, 
+period_end_at);
+create table billing.cohorts (
+  id              uuid primary key,
+  name            text not null unique,
+  starts_at       timestamptz not null,
+  ends_at         timestamptz,                         -- fixed end for 
+everyone, or
+  duration_days   int,                                 -- per-user duration 
+from when they're added
+  daily_credits   int not null check (daily_credits >= 0),
+  note            text,
+  archived        boolean not null default false,
+  created_by      uuid not null,
+  created_at      timestamptz not null default now(),
+  check (ends_at is not null or duration_days is not null)
+);
+create table billing.grants (
+  id             uuid primary key,
+  user_id        text not null references identity.users(id) on delete 
+cascade,
+  cohort_id      uuid references billing.cohorts(id) on delete restrict,  -- 
+null = manual grant
+  starts_at      timestamptz not null,
+  ends_at        timestamptz not null,
+  daily_credits  int not null check (daily_credits >= 0),
+  reason         text not null,
+  created_by     uuid not null,
+  revoked_at     timestamptz,
+  revoked_by     uuid,
+  created_at     timestamptz not null default now()
+);
+create index ix_grants_user_active on billing.grants (user_id, ends_at) where 
+Intelligent Workout Logger — Database Design
+Page 25 of 53
+
+=== PAGE 26 ===
+revoked_at is null;
+create unique index ix_grants_user_cohort on billing.grants (user_id, 
+cohort_id) where cohort_id is not null and revoked_at is null;
+-- one row per user per local day
+create table credits.credit_days (
+  user_id     text not null references identity.users(id) on delete cascade,
+  day         date not null,                           -- user's local date
+  allowance   int not null check (allowance >= 0),
+  used        int not null default 0 check (used >= 0),
+  reserved    int not null default 0 check (reserved >= 0),
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, day)
+);
+-- every credit movement, never changed
+create table credits.credit_ledger (
+  id          bigint generated always as identity primary key,
+  user_id     text not null,                           -- anonymized on 
+deletion
+  day         date not null,
+  delta       int not null,
+  kind        text not null check (kind in 
+('reserve','settle','release','adjust','top_up','expire')),
+  ai_call_id  uuid references ai.ai_calls(id),
+  admin_id    uuid,
+  reason      text,
+  created_at  timestamptz not null default now(),
+  check (kind <> 'adjust' or (admin_id is not null and reason is not null))
+);
+create index ix_credit_ledger_user_day on credits.credit_ledger (user_id, 
+day);
+Notes
+subscription_events and credit_ledger are append-only (trigger). A duplicate
+webhook hits the primary key and is ignored with on conflict (event_id) do
+nothing .
+entitlement_state is a projection: it can always be rebuilt from RevenueCat plus the
+ledger, so it has no history of its own.
+credit_days.allowance is copied in when the day's row is created (first AI use of the
+day), so a plan or cohort change mid-day applies from the next day.
+Intelligent Workout Logger — Database Design
+Page 26 of 53
+
+=== PAGE 27 ===
+The adjust check forces every manual credit change to name the admin and a
+reason.
+Top-up buckets (V2) will be a new credits.topup_buckets table; nothing here
+changes.
+Notifications, admin, growth, reporting and ops schemas
+create schema notifications;
+create schema admin;
+create schema growth;
+create schema reporting;
+create schema ops;
+create table notifications.notification_settings (
+  user_id            text primary key references identity.users(id) on delete 
+cascade,
+  planned_day        boolean not null default true,
+  monday_checkin     boolean not null default true,
+  comeback           boolean not null default true,
+  trial_ending       boolean not null default true,
+  quiet_start_local  time not null default '22:00',
+  quiet_end_local    time not null default '07:00',
+  updated_at         timestamptz not null default now()
+);
+create table notifications.notification_log (
+  id          bigint generated always as identity primary key,
+  user_id     text not null references identity.users(id) on delete cascade,
+  kind        text not null check (kind in 
+('planned_day','monday_checkin','comeback','trial_ending','billing_issue','ot
+her')),
+  status      text not null check (status in 
+('sent','skipped_quiet','skipped_cap','skipped_setting','failed')),
+  device_id   uuid,
+  sent_at     timestamptz not null default now()
+);
+create index ix_notification_log_user_sent on notifications.notification_log 
+(user_id, sent_at desc);
+create table admin.admin_users (
+  id              uuid primary key,
+Intelligent Workout Logger — Database Design
+Page 27 of 53
+
+=== PAGE 28 ===
+  firebase_uid    text unique,                         -- set on first sign-
+in
+  email           citext not null unique,
+  role            text not null check (role in ('super_admin','admin')),
+  status          text not null default 'active' check (status in 
+('active','suspended')),
+  mfa_enrolled    boolean not null default false,
+  invited_by      uuid references admin.admin_users(id),
+  last_sign_in_at timestamptz,
+  created_at      timestamptz not null default now()
+);
+create table admin.admin_invites (
+  id           uuid primary key,
+  email        citext not null,
+  role         text not null check (role in ('super_admin','admin')),
+  token_hash   text not null unique,                   -- SHA-256 of the 
+emailed token
+  invited_by   uuid not null references admin.admin_users(id),
+  expires_at   timestamptz not null,                   -- 72 hours
+  accepted_at  timestamptz,
+  revoked_at   timestamptz,
+  created_at   timestamptz not null default now()
+);
+create table admin.audit_log (
+  id           bigint generated always as identity primary key,
+  admin_id     uuid,                                   -- null for system 
+actions (e.g. deletion job)
+  action       text not null,                          -- 'plan.update', 
+'grant.create', 'memory.delete'
+  entity_type  text not null,
+  entity_id    text,
+  before       jsonb,
+  after        jsonb,
+  reason       text,
+  ip           inet,
+  created_at   timestamptz not null default now()
+);
+create index ix_audit_created on admin.audit_log (created_at desc);
+create index ix_audit_entity on admin.audit_log (entity_type, entity_id);
+create index ix_audit_admin on admin.audit_log (admin_id, created_at desc);
+Intelligent Workout Logger — Database Design
+Page 28 of 53
+
+=== PAGE 29 ===
+create table admin.help_articles (
+  id          uuid primary key,
+  slug        text not null unique,
+  title       text not null,
+  body_md     text not null,
+  position    smallint not null default 0,
+  published   boolean not null default false,
+  updated_at  timestamptz not null default now()
+);
+create table growth.waitlist (
+  id             uuid primary key,
+  email          citext not null unique,
+  country        char(2),
+  utm_source     text, utm_campaign text, utm_medium text,
+  marketing_consent boolean not null,
+  confirm_token_hash text,
+  confirmed_at   timestamptz,
+  created_at     timestamptz not null default now()
+);
+create table growth.creators (
+  id            uuid primary key,
+  name          text not null,
+  handle        text,                                  -- @instagram
+  revenue_share numeric(4,3) not null default 0,       -- [redacted: business detail]
+  active        boolean not null default true,
+  created_at    timestamptz not null default now()
+);
+create table growth.creator_offers (
+  id             uuid primary key,
+  creator_id     uuid not null references growth.creators(id) on delete 
+restrict,
+  store          text not null check (store in ('app_store','play_store')),
+  offer_ref      text not null,                         -- offer code name / 
+promo campaign ID
+  link_slug      text not null unique,                  -- 
+<domain>/c/<link_slug>
+  free_days      int not null,
+  created_at     timestamptz not null default now(),
+  unique (store, offer_ref)
+);
+Intelligent Workout Logger — Database Design
+Page 29 of 53
+
+=== PAGE 30 ===
+create table growth.acquisition (
+  user_id       text primary key references identity.users(id) on delete 
+cascade,
+  source        text,                                  -- meta, organic, 
+creator, share, store_search
+  campaign      text,
+  creator_id    uuid references growth.creators(id),
+  offer_code    text,
+  first_seen_at timestamptz not null default now()
+);
+create table growth.ad_spend (
+  day            date not null,
+  channel        text not null,                         -- 'meta', 'google', 
+...
+  country        char(2) not null,
+  amount_micros  bigint not null check (amount_micros >= 0),
+  entered_by     uuid not null,
+  primary key (day, channel, country)
+);
+create table reporting.daily_finance (
+  day                  date not null,
+  store                text not null,
+  tier                 smallint not null,
+  period               text not null,                 -- P1W, P1M, P1Y
+  gross_micros         bigint not null default 0,
+  refunds_micros       bigint not null default 0,
+  store_fees_micros    bigint not null default 0,
+  net_micros           bigint not null default 0,
+  ai_cost_micros       bigint not null default 0,
+  trials_started       int not null default 0,
+  trials_converted     int not null default 0,
+  active_subscribers   int not null default 0,
+  computed_at          timestamptz not null default now(),
+  primary key (day, store, tier, period)
+);
+create table reporting.payouts (
+  id            uuid primary key,
+  store         text not null,
+  period_month  date not null,                          -- first day of the 
+Intelligent Workout Logger — Database Design
+Page 30 of 53
+
+=== PAGE 31 ===
+month paid out
+  amount_local  numeric(14,2) not null,
+  currency      char(3) not null,
+  amount_usd_micros bigint not null,
+  entered_by    uuid not null,
+  created_at    timestamptz not null default now(),
+  unique (store, period_month)
+);
+create table reporting.monthly_costs (
+  month         date not null,                          -- first day of month
+  item          text not null,                          -- 'google_cloud', 
+'workspace', ...
+  amount_micros bigint not null,
+  primary key (month, item)
+);
+create table ops.app_config (
+  key         text primary key,                         -- 
+'min_app_version_ios', 'credit_value_micros', 'help_version', 
+'daily_ai_spend_limit_micros'
+  value       jsonb not null,
+  updated_by  uuid,
+  updated_at  timestamptz not null default now()
+);
+create table ops.idempotency_keys (
+  key            uuid not null,
+  user_id        text not null,
+  route          text not null,
+  status_code    smallint not null,
+  response_body  jsonb,
+  created_at     timestamptz not null default now(),
+  primary key (user_id, key)
+);
+create index ix_idempotency_created on ops.idempotency_keys (created_at);
+Notes
+audit_log is append-only. Every admin write happens in the same transaction as its
+audit row.
+The finance screen reads daily_finance , payouts , monthly_costs and ad_spend ;
+none of them hold personal data.
+Intelligent Workout Logger — Database Design
+Page 31 of 53
+
+=== PAGE 32 ===
+idempotency_keys older than 24 hours are purged hourly.
+Prices and credit settings live in store_products and app_config , so changing them
+never needs a deploy.
+Messaging schema (email)
+Templates, automations, campaigns, every email sent, delivery events, suppressions and
+user email preferences.
+create schema messaging;
+create table messaging.email_templates (
+  id          uuid primary key,
+  key         text not null unique,                    -- 'welcome', 
+'trial_ending', 'export_ready', 'campaign_nov_tips'
+  category    text not null check (category in ('service','marketing')),
+  name        text not null,
+  subject     text not null,                           -- may contain 
+{variables}
+  body_md     text not null,                           -- Markdown with 
+{variables}; wrapped in the fixed HTML layout
+  variables   text[] not null default '{}',            -- allowed variables, 
+checked on save
+  enabled     boolean not null default true,
+  version     int not null default 1,                  -- bumped on every 
+edit; old text kept in audit_log
+  updated_by  uuid,
+  updated_at  timestamptz not null default now()
+);
+create table messaging.email_automations (
+  id                uuid primary key,
+  event             text not null unique check (event in (
+                      
+'account_created','email_verification','password_reset','trial_started',
+                      
+'subscription_started','trial_ending','billing_issue','access_ending',
+                      
+'grant_ending','export_ready','deletion_requested','deletion_completed',
+                      'waitlist_confirm')),
+  template_id       uuid not null references messaging.email_templates(id) on 
+delete restrict,
+Intelligent Workout Logger — Database Design
+Page 32 of 53
+
+=== PAGE 33 ===
+  delay_minutes     int not null default 0,
+  days_before_end   int,                               -- date-based events 
+(access_ending, grant_ending)
+  enabled           boolean not null default true,
+  updated_by        uuid,
+  updated_at        timestamptz not null default now()
+);
+create table messaging.email_campaigns (
+  id               uuid primary key,
+  name             text not null,
+  template_id      uuid not null references messaging.email_templates(id) on 
+delete restrict,
+  audience         jsonb not null,                     -- fixed filters: 
+{"segment":"subscribers","tier":[1],"inactive_days":14}
+  status           text not null default 'draft'
+                   check (status in 
+('draft','scheduled','sending','sent','cancelled')),
+  scheduled_at     timestamptz,
+  recipient_count  int,
+  sent_count       int not null default 0,
+  created_by       uuid not null,
+  approved_by      uuid,                               -- super admin who 
+pressed send
+  created_at       timestamptz not null default now(),
+  sent_at          timestamptz
+);
+create table messaging.email_messages (
+  id                   uuid primary key,              -- also the provider 
+idempotency key
+  user_id              text references identity.users(id) on delete cascade,
+  waitlist_id          uuid references growth.waitlist(id) on delete set 
+null,
+  to_email             citext,                         -- cleared after 90 
+days
+  to_email_hash        text not null,                  -- SHA-256 of the 
+lowercase address
+  stream               text not null check (stream in 
+('service','marketing')),
+  template_key         text not null,
+  template_version     int not null,
+  automation_id        uuid references messaging.email_automations(id),
+Intelligent Workout Logger — Database Design
+Page 33 of 53
+
+=== PAGE 34 ===
+  campaign_id          uuid references messaging.email_campaigns(id),
+  sent_by_admin        uuid,                           -- one-off support 
+messages
+  dedupe_key           text,                           -- set by automations 
+so one event emails once
+  status               text not null default 'queued'
+                       check (status in 
+('queued','sent','delivered','bounced','complained','failed','suppressed','ca
+ncelled')),
+  provider_message_id  text unique,
+  error                text,
+  queued_at            timestamptz not null default now(),
+  sent_at              timestamptz,
+  last_event_at        timestamptz
+);
+create index ix_email_messages_user on messaging.email_messages (user_id, 
+queued_at desc);
+create index ix_email_messages_queued on messaging.email_messages (queued_at) 
+where status = 'queued';
+create index ix_email_messages_campaign on messaging.email_messages 
+(campaign_id, status);
+-- stops the same automation emailing a user twice for one event
+create unique index ix_email_messages_dedupe on messaging.email_messages 
+(dedupe_key)
+  where dedupe_key is not null;   -- e.g. 'trial_ending:<user_id>:
+<period_end>'
+create table messaging.email_events (
+  id                 bigint generated always as identity primary key,
+  message_id         uuid not null references messaging.email_messages(id) on 
+delete cascade,
+  provider_event_id  text unique,                      -- makes webhook 
+retries harmless
+  type               text not null,                    -- delivered, bounce, 
+spam_complaint, ...
+  payload            jsonb not null,
+  received_at        timestamptz not null default now()
+);
+create table messaging.email_suppressions (
+  email_hash      text primary key,                    -- hash only: survives 
+account deletion without keeping the address
+  scope           text not null check (scope in ('all','marketing')),   -- 
+Intelligent Workout Logger — Database Design
+Page 34 of 53
+
+=== PAGE 35 ===
+unsubscribes block marketing only
+  reason          text not null check (reason in 
+('hard_bounce','complaint','unsubscribe','manual')),
+  source          text,
+  created_at      timestamptz not null default now(),
+  removed_at      timestamptz,
+  removed_by      uuid,
+  removed_reason  text
+);
+create table messaging.email_preferences (
+  user_id       text primary key references identity.users(id) on delete 
+cascade,
+  product_news  boolean not null default false,        -- off until the user 
+opts in
+  tips          boolean not null default false,
+  updated_at    timestamptz not null default now()
+);
+Notes
+identity.consents.kind gains 'marketing_email' ; turning either preference on
+records that consent.
+Sender name, from address and reply-to live in ops.app_config ( email_from_name ,
+email_from_address , email_reply_to ).
+Account deletion cascades to email_messages , email_events and
+email_preferences ; email_suppressions keeps only the hash, so a deleted user
+who had unsubscribed is still never emailed.
+A nightly job clears to_email on messages older than 90 days.
+Roles: app_api inserts queued messages and updates preferences; app_worker
+sends and updates status; app_admin manages templates, automations, campaigns
+and suppressions (every change audited).
+Integrity, concurrency and sync mechanics
+Per-user write lock
+Any transaction that writes a user's synced rows, billing state or companion cards first
+takes a transaction-scoped advisory lock for that user:
+Intelligent Workout Logger — Database Design
+Page 35 of 53
+
+=== PAGE 36 ===
+select pg_advisory_xact_lock(1, hashtext(:user_id));   -- class 1 = user 
+writes
+This serializes one user's writes (cheap: users rarely write from two places at once) and
+fixes a classic sync bug: without it, two transactions could take server versions 10 and 11,
+commit 11 first, and a pull in between would move the cursor past 10 and never see it. With
+writes per user serialized, a user's versions always commit in order.
+Sync push
+One transaction per pushed batch, after the lock:
+-- 1. skip changes already applied
+insert into sync.applied_changes (change_id, user_id)
+values (:change_id, :user_id)
+on conflict (change_id) do nothing
+returning change_id;
+-- 2. only if a row came back: upsert, and only into the caller's own row
+insert into training.sets (id, workout_exercise_id, user_id, position, reps, 
+weight_kg,
+                           completed_at, updated_at, deleted, server_version)
+values (:id, :we_id, :user_id, :position, :reps, :weight, :completed_at, 
+:updated_at, :deleted, 0)
+on conflict (id) do update
+  set position = excluded.position, reps = excluded.reps, weight_kg = 
+excluded.weight_kg,
+      completed_at = excluded.completed_at, updated_at = excluded.updated_at, 
+deleted = excluded.deleted
+  where training.sets.user_id = excluded.user_id;      -- never overwrite 
+another user's row
+The trigger replaces server_version with the next sequence value. Last write wins, in
+the order the server receives changes.
+Sync pull
+select * from training.sets
+where user_id = :user_id and server_version > :cursor
+order by server_version
+limit 500;
+Intelligent Workout Logger — Database Design
+Page 36 of 53
+
+=== PAGE 37 ===
+Run per synced table; the response's new cursor is the highest server_version returned
+across tables. Each query uses the (user_id, server_version) index.
+Credits reservation
+-- create today's row if it doesn't exist yet
+insert into credits.credit_days (user_id, day, allowance)
+values (:user_id, :local_day, :allowance)
+on conflict (user_id, day) do nothing;
+-- reserve atomically; no row back = not enough credits
+update credits.credit_days
+set reserved = reserved + :estimate, updated_at = now()
+where user_id = :user_id and day = :local_day
+  and used + reserved + :estimate <= allowance
+returning allowance - used - reserved as remaining;
+Settling and releasing are single update statements plus credit_ledger inserts in the
+same transaction. No lock is needed: the conditional update is atomic.
+Access resolution
+select
+  (select max(g.daily_credits) from billing.grants g
+    where g.user_id = :uid and g.revoked_at is null
+      and now() >= g.starts_at and now() < g.ends_at)            as 
+grant_credits,
+  e.status, e.period_end_at, e.in_grace, p.daily_credits          as 
+plan_credits
+from identity.users u
+left join billing.entitlement_state e on e.user_id = u.id
+left join billing.store_products p on p.id = e.store_product_id
+where u.id = :uid and u.status = 'active';
+The service applies the order from the System Design: blocked → kill switch → grant →
+store entitlement → none.
+Intelligent Workout Logger — Database Design
+Page 37 of 53
+
+=== PAGE 38 ===
+Billing webhooks
+insert into billing.subscription_events (event_id, user_id, type, ..., raw)
+values (...)
+on conflict (event_id) do nothing
+returning event_id;      -- no row back = duplicate, stop
+Then the per-user lock, fetch from RevenueCat, and an upsert of entitlement_state , all
+in one transaction.
+Append-only protection with a privacy exception
+The ops.reject_change function from Conventions is extended so the deletion job can
+anonymize user IDs in the ledgers and remove memory history, and nothing else:
+create or replace function ops.reject_change() returns trigger language 
+plpgsql as $$
+begin
+  if current_user = 'app_privacy' and current_setting('app.privacy_job', 
+true) = 'on' then
+    -- deletion job: may anonymize user_id in financial ledgers ...
+    if tg_op = 'UPDATE' and (to_jsonb(new) - 'user_id') = (to_jsonb(old) - 
+'user_id') then
+      return new;
+    end if;
+    -- ... and remove personal history rows (memory events)
+    if tg_op = 'DELETE' and tg_table_schema = 'memory' then
+      return old;
+    end if;
+  end if;
+  raise exception 'table %.% is append-only', tg_table_schema, tg_table_name;
+end $$;
+Other integrity rules
+Every user-scoped query in the repositories includes user_id = :caller ; there is no
+query that reads a user's rows by ID alone.
+Check constraints validate ranges (reps, weights, tone, credits) so a bad client can't
+store nonsense.
+Exercises and products are never deleted, only hidden or deactivated, so history
+always resolves.
+Intelligent Workout Logger — Database Design
+Page 38 of 53
+
+=== PAGE 39 ===
+Indexes, query patterns and growth
+Hot queries and the index each uses
+Query
+Frequency
+Index
+Pull changes for a user,
+per synced table
+Every app open and
+after edits
+(user_id, server_version) on each
+synced table
+Recent workouts for a
+user
+Dashboard, history
+summary
+ix_workouts_user_started (partial, not
+deleted)
+Sets for an exercise
+across a user's history
+(progression, records)
+Companion
+get_history ,
+imports
+ix_workout_exercises_user_exercise
+then ix_sets_workout_exercise
+Access resolution
+Every companion
+request
+Primary keys on users ,
+entitlement_state ;
+ix_grants_user_active
+Reserve and settle
+credits
+Every companion
+message
+Primary key (user_id, day)
+Active memories for
+context
+Every companion
+message
+ix_memories_user_active ,
+ix_memories_entities
+Chat history page
+Opening chat,
+scrolling
+ix_chat_user_created
+Published exercises by
+body part, fuzzy search
+by name
+Admin, imports,
+companion tools
+ix_exercises_status_body ,
+ix_exercises_name_trgm
+Catalog delta for
+phones
+App open
+ix_exercises_version
+AI cost today, per user
+and total
+Spend guard,
+admin
+ix_ai_calls_created ,
+ix_ai_calls_user_created
+Subscription history
+for a user
+Admin user page,
+recompute
+ix_sub_events_user
+Audit log by entity or
+admin
+Admin
+ix_audit_entity , ix_audit_admin
+Intelligent Workout Logger — Database Design
+Page 39 of 53
+
+=== PAGE 40 ===
+pg_stat_statements and Cloud SQL Query Insights show the slowest queries; any query
+above 100 ms at p95 gets reviewed.
+Expected volume (per 10,000 active users, per year)
+Assumptions: 3 workouts a week, 6 exercises and 20 sets per workout, 1,000 subscribers
+sending 10 messages a day.
+A single small Cloud SQL instance handles this comfortably; storage grows by roughly 15
+GB a year per 10,000 active users.
+Growth plan
+Table
+Rows per year
+Approx. size with indexes
+training.sets
+~31 million
+~6 GB
+training.workout_exercises
+~9 million
+~1.5 GB
+training.workouts
+~1.6 million
+~0.4 GB
+companion.chat_messages
+~7 million (user +
+assistant)
+~4 GB (capped by 12-month
+retention)
+ai.ai_calls
+~4 million
+~1 GB (13-month retention)
+credits.credit_ledger
+~8 million
+~1 GB
+billing.subscription_events
+~30,000
+small
+Everything else
+small
+under 1 GB
+Trigger
+Change
+ai_calls or credit_ledger above ~50
+million rows, or retention deletes getting
+slow
+Convert to monthly range partitions;
+retention becomes dropping old partitions
+sets above ~200 million rows
+Partition by hash of user_id (all sync
+queries filter by user)
+Sustained CPU above 70%
+Move to the next machine size (minutes of
+downtime, or none with high availability)
+Intelligent Workout Logger — Database Design
+Page 40 of 53
+
+=== PAGE 41 ===
+Security, roles and privacy operations
+Database roles
+Each Cloud Run service connects as its own database user with only the rights it needs.
+On Cloud SQL these are IAM database users tied to each service account, so there are no
+database passwords to store or rotate. Locally, the Docker init script creates the same
+roles with passwords.
+Trigger
+Change
+Admin and reporting queries competing with
+the app
+Add a read replica for admin and reporting
+Memory counts per user above ~300
+Fill embedding , add an HNSW index, switch
+retrieval to vector search
+Role
+Used by
+Rights
+app_owner
+Flyway migrate job only
+Owns every schema and table; runs DDL
+app_api
+API service
+Read and write user tables; read catalog,
+billing config, AI config, ops.app_config ;
+insert-only on append-only tables; no access
+to admin , growth.ad_spend , reporting
+app_admin
+Admin service
+Read everything except chat content; write
+catalog, store products, cohorts, grants, AI
+config, app config, admin, growth and
+reporting inputs; insert into audit_log
+app_worker
+Worker service
+Like app_api , plus write reporting ,
+training.training_patterns ,
+training.history_summaries , retention
+deletes on expiring tables
+app_privacy
+Separate privacy Cloud
+Run job
+Delete user rows; anonymize append-only
+ledgers through the trigger exception
+app_readonly
+You, for ad-hoc analysis
+Read reporting , catalog ,
+billing.store_products ; no personal tables
+Intelligent Workout Logger — Database Design
+Page 41 of 53
+
+=== PAGE 42 ===
+-- example grants (repeated per schema in the first migration)
+grant usage on schema training to app_api, app_worker, app_privacy;
+grant select, insert, update on all tables in schema training to app_api, 
+app_worker;
+grant delete on all tables in schema training to app_privacy, app_worker;
+grant usage on schema billing to app_api;
+grant select on billing.store_products, billing.entitlement_state, 
+billing.grants to app_api;
+grant insert, select on billing.subscription_events to app_api;
+grant insert, update on billing.entitlement_state to app_api;
+alter default privileges for role app_owner in schema training
+  grant select, insert, update on tables to app_api, app_worker;
+Row-level security isn't used: every query already filters by the verified user ID in one
+repository layer, and RLS would add per-query overhead and debugging cost for a solo
+developer. It can be added later for the admin role if more staff join.
+Personal and health data
+All data is encrypted at rest by Cloud SQL and in transit with TLS.
+Account deletion procedure
+Run by the privacy job for each deletion request whose 30-day window has passed, in one
+transaction:
+Data
+Columns
+Extra rules
+Contact
+users.email , waitlist.email ,
+admin_users.email
+Never logged
+Body and profile
+user_profiles.weight_kg ,
+height_cm , birth_year , sex
+Optional; shown only to the
+user
+Health and
+conversation
+memories.text ,
+chat_messages.content
+Admin panel shows them
+only on a support case, each
+view written to audit_log
+Device
+devices.push_token ,
+install_id_hash
+Hash only for install IDs
+Intelligent Workout Logger — Database Design
+Page 42 of 53
+
+=== PAGE 43 ===
+set local role app_privacy;
+set local app.privacy_job = 'on';
+select pg_advisory_xact_lock(1, hashtext(:uid));
+-- 1. anonymize financial and cost ledgers (kept for tax and cost records)
+update billing.subscription_events set user_id = :anon_id where user_id = 
+:uid;
+update credits.credit_ledger      set user_id = :anon_id where user_id = 
+:uid;
+update ai.ai_calls                set user_id = :anon_id where user_id = 
+:uid;
+-- 2. remove personal history that isn't linked by foreign key
+delete from memory.memory_events where user_id = :uid;
+delete from ops.idempotency_keys where user_id = :uid;
+-- 3. delete the user; every table referencing identity.users cascades
+delete from identity.users where id = :uid;
+-- 4. record that it happened, without personal data
+insert into admin.audit_log (admin_id, action, entity_type, entity_id)
+values (null, 'user.deleted', 'user', :anon_id);
+:anon_id is 'deleted:' || encode(hmac(:uid, :secret, 'sha256'), 'hex')
+computed in the job (requires pgcrypto , or computed in Kotlin), so the same user maps
+to the same anonymous ID across ledgers but can't be reversed. After commit, the job
+deletes the Firebase user, the RevenueCat customer and the PostHog person, with
+retries, and marks the request done. Deleted data can remain in backups for up to 7 days,
+as stated in the privacy policy.
+Data export
+The worker reads the user's rows from identity, training, companion, memory and
+notifications tables (plus subscription history) into one JSON document with a stable
+structure, writes it to the exports bucket, and emails a 7-day signed link.
+Intelligent Workout Logger — Database Design
+Page 43 of 53
+
+=== PAGE 44 ===
+Migrations and seed data
+Flyway setup
+Migrations live in server/migrations/src/main/resources/db/migration and run
+with Flyway as app_owner .
+Production and staging: the migrate Cloud Run job runs before every deploy
+(System Design, delivery pipeline).
+Local: the API's dev profile runs Flyway on startup, or run ./gradlew
+:server:migrations:flywayMigrate by hand.
+First migrations
+File
+Contents
+V001__extensions_and_roles.sql
+Extensions, the six roles (role
+creation is skipped on Cloud SQL
+where IAM users exist), shared
+functions,
+sync.server_version_seq
+V002__identity.sql
+Identity schema
+V003__catalog.sql
+Catalog schema
+V004__training_sync.sql
+Training and sync schemas, server-
+version triggers
+V005__companion_memory_ai.sql
+Companion, memory and AI schemas
+V006__billing_credits.sql
+Billing and credits schemas, append-
+only triggers
+V007__notifications_admin_growth_reporting_
+ops.sql
+Remaining schemas
+V008__grants.sql
+Grants and default privileges for
+every role
+V009__reference_data.sql
+Persona presets, model prices and
+routes, store products, country tiers,
+app_config defaults, first help
+articles
+Intelligent Workout Logger — Database Design
+Page 44 of 53
+
+=== PAGE 45 ===
+Rules
+Never edit a migration that has run anywhere; add a new one.
+Expand, then contract: add columns as nullable or with defaults; backfill; deploy code
+that uses them; drop old columns in a later release. Old and new app revisions must
+both work during a rollout.
+Indexes on big tables use create index concurrently in their own migration with
+Flyway's executeInTransaction=false setting for that script.
+Each migration is reviewed against staging data before production.
+Reference data versus test data
+Reference data that production needs (personas, plans, model routes, tiers, config
+defaults) is a versioned migration, so every environment has it.
+Development fixtures (a sample user with three weeks of workouts, a subscriber, a
+cohort, chat history) live in a separate Flyway location, db/dev , enabled only by the
+dev profile, so they can never reach production.
+Exercise catalog import
+tools/catalog-import (a small Kotlin command-line program):
+1. Reads dist/exercises.json from the free-exercise-db repository.
+2. Maps each record to catalog.exercises (name, muscles, equipment, level, category,
+force, mechanic, instructions), sets source_key to the dataset ID and status =
+'draft' .
+3. Uploads images to the media bucket and creates exercise_media rows.
+4. Upserts by source_key , so re-running the import updates rows without creating
+duplicates.
+File
+Contents
+V010__first_super_admin.sql
+Your admin email as super_admin
+(Firebase ID filled on first sign-in)
+V011__messaging.sql
+Messaging schema, its grants, and
+the default service-email templates
+and automations
+Intelligent Workout Logger — Database Design
+Page 45 of 53
+
+=== PAGE 46 ===
+5. Reports records with missing equipment, force or mechanic, for cleanup in the admin
+panel before publishing.
+Tests
+Server database tests use Testcontainers with the same pgvector/pgvector:pg16 image
+as local development: Flyway runs all migrations once per test run, and each test runs in a
+transaction that is rolled back.
+Hosting on Google Cloud (Cloud SQL)
+Instance settings
+Setting
+Staging
+Production
+Product
+Cloud SQL for PostgreSQL, Enterprise
+edition
+Same
+Version
+PostgreSQL 16
+PostgreSQL 16
+Region
+europe-west1, single zone
+europe-west1, single zone
+at launch; high availability
+(two zones) when needed
+cost
+Machine
+Shared-core (smallest)
+Smallest dedicated-core
+machine (1 vCPU, ~4 GB)
+Storage
+10 GB SSD, automatic increase
+20 GB SSD, automatic
+increase
+Backups
+Daily, keep 7
+Daily, keep 14; point-in-time
+recovery on (7 days of logs)
+Network
+Private IP only
+Private IP only
+Maintenance
+window
+Any
+Sunday 02:00 UTC
+Deletion
+protection
+On
+On
+Intelligent Workout Logger — Database Design
+Page 46 of 53
+
+=== PAGE 47 ===
+Shared-core machines have no availability guarantee, which is fine for staging but not for
+paying users.
+Connecting from Cloud Run
+1. A VPC with Private Service Access gives Cloud SQL a private IP.
+2. Each Cloud Run service uses Direct VPC egress into that VPC.
+3. The Kotlin services connect with the Cloud SQL Java Connector (JDBC socket
+factory) using IAM database authentication: the service's own identity logs in, so no
+password exists anywhere.
+4. HikariCP settings: maximum 5 connections per instance, minimum idle 1, maximum
+lifetime 30 minutes, connection timeout 5 seconds.
+Database users
+For each Cloud Run service account, create a Cloud SQL IAM user, then make it a member
+of its role. A service account's database user name is its email without
+.gserviceaccount.com .
+grant app_api     to "api-sa@<project>.iam";
+grant app_admin   to "admin-sa@<project>.iam";
+grant app_worker  to "worker-sa@<project>.iam";
+grant app_privacy to "privacy-sa@<project>.iam";
+grant app_owner   to "migrate-sa@<project>.iam";
+grant app_readonly to "you@yourdomain.com";          -- your own Google 
+account
+Terraform (outline)
+resource "google_sql_database_instance" "main" {
+  name                = "${var.app}-${var.env}-pg"
+  database_version    = "POSTGRES_16"
+  region              = "europe-west1"
+Setting
+Staging
+Production
+Query Insights
+On
+On
+Database flags
+cloudsql.iam_authentication=on ,
+log_min_duration_statement=500
+Same
+Intelligent Workout Logger — Database Design
+Page 47 of 53
+
+=== PAGE 48 ===
+  deletion_protection = true
+  settings {
+    tier              = var.db_tier               # shared-core in staging, 1 
+vCPU in prod
+    edition           = "ENTERPRISE"
+    availability_type = var.db_ha ? "REGIONAL" : "ZONAL"
+    disk_type         = "PD_SSD"
+    disk_size         = var.db_disk_gb
+    disk_autoresize   = true
+    ip_configuration {
+      ipv4_enabled    = false
+      private_network = google_compute_network.main.id
+    }
+    backup_configuration {
+      enabled                        = true
+      point_in_time_recovery_enabled = true
+      start_time                     = "01:00"
+    }
+    maintenance_window {
+      day  = 7
+      hour = 2
+    }
+    insights_config { query_insights_enabled = true }
+    database_flags { name = "cloudsql.iam_authentication"  value = "on" }
+    database_flags { name = "log_min_duration_statement"   value = "500" }
+  }
+}
+resource "google_sql_database" "app" {
+  name     = "app"
+  instance = google_sql_database_instance.main.name
+}
+resource "google_sql_user" "api" {
+  name     = trimsuffix(google_service_account.api.email, 
+".gserviceaccount.com")
+  instance = google_sql_database_instance.main.name
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+# ...one google_sql_user per service account
+Intelligent Workout Logger — Database Design
+Page 48 of 53
+
+=== PAGE 49 ===
+Your own access
+Day to day: run the Cloud SQL Auth Proxy on your laptop and sign in with your Google
+account, which maps to app_readonly .
+Emergencies: the proxy with the migrate service account ( app_owner ), used rarely;
+every such session appears in Cloud Audit Logs.
+Never open a public IP on the instance.
+Backup and recovery
+Point-in-time recovery: restore to a new instance at a chosen minute (for example
+just before a bad migration), check it, switch the services' connection settings to it,
+then run billing reconciliation to catch up any webhooks received after that minute.
+Monthly export: a scheduled gcloud sql export of the database to a Cloud Storage
+bucket with a 90-day lifecycle, as an extra copy outside Cloud SQL.
+Drill: restore staging from a backup once before launch and every quarter; write down
+how long it took.
+[Section removed from the public copy: business plan]
+Local development with Docker
+One command starts the database and the sign-in emulator; the API runs from Gradle on
+your laptop and migrates and seeds itself.
+Intelligent Workout Logger — Database Design
+Page 49 of 53
+
+=== PAGE 50 ===
+Files
+infra/local/
+  docker-compose.yml
+  initdb/01-roles.sql          runs once, on first start of an empty volume
+  firebase/Dockerfile
+  firebase/firebase.json
+.env.local                      local settings for the API (not committed)
+docker-compose.yml
+services:
+  postgres:
+    image: pgvector/pgvector:pg16          # Postgres 16 with pgvector, works 
+on Apple Silicon
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app_owner
+      POSTGRES_PASSWORD: local_owner_pw
+    command: >
+      postgres -c shared_preload_libraries=pg_stat_statements
+               -c log_min_duration_statement=200
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_owner -d app"]
+      interval: 5s
+      retries: 10
+  firebase-auth:
+    build: ./firebase
+    ports:
+      - "9099:9099"   # Auth emulator
+      - "4000:4000"   # Emulator UI
+  mailpit:                                # catches every email sent locally
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"   # web inbox
+      - "1025:1025"   # SMTP
+Intelligent Workout Logger — Database Design
+Page 50 of 53
+
+=== PAGE 51 ===
+  adminer:                                # optional database browser: docker 
+compose --profile tools up
+    image: adminer
+    profiles: ["tools"]
+    ports: ["8081:8080"]
+volumes:
+  pgdata:
+initdb/01-roles.sql
+Locally the roles log in with passwords; on Cloud SQL they are group roles for IAM users.
+V001 creates each role only if it's missing, so the same migrations run in both places.
+create role app_api      login password 'local_api_pw';
+create role app_admin    login password 'local_admin_pw';
+create role app_worker   login password 'local_worker_pw';
+create role app_privacy  login password 'local_privacy_pw';
+create role app_readonly login password 'local_readonly_pw';
+Flyway always runs set role app_owner first (its initSql setting), so every table is
+owned by app_owner both locally and on Cloud SQL, where the migrate service account
+is a member of that role.
+firebase/Dockerfile and firebase.json
+FROM node:20-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-
+jre-headless \
+ && rm -rf /var/lib/apt/lists/* && npm install -g firebase-tools
+WORKDIR /emulator
+COPY firebase.json .
+CMD ["firebase", "emulators:start", "--only", "auth", "--project", "demo-
+workout"]
+{ "emulators": { "auth": { "host": "0.0.0.0", "port": 9099 },
+                 "ui":   { "enabled": true, "host": "0.0.0.0", "port": 4000 } 
+} }
+A demo- project ID runs fully offline and never touches a real Firebase project.
+Intelligent Workout Logger — Database Design
+Page 51 of 53
+
+=== PAGE 52 ===
+.env.local (API)
+APP_PROFILE=dev
+DB_URL=jdbc:postgresql://localhost:5432/app
+DB_USER=app_api
+DB_PASSWORD=local_api_pw
+FLYWAY_USER=app_owner
+FLYWAY_PASSWORD=local_owner_pw
+FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
+FIREBASE_PROJECT_ID=demo-workout
+OPENROUTER_API_KEY=<dev key with a $5 limit, or leave empty to use the fake 
+model>
+REVENUECAT_WEBHOOK_SECRET=local-secret
+EMAIL_PROVIDER=smtp
+SMTP_HOST=localhost
+SMTP_PORT=1025
+EMAIL_FROM=hello@localhost
+The Firebase Admin SDK automatically verifies emulator tokens when
+FIREBASE_AUTH_EMULATOR_HOST is set.
+Daily commands
+Task
+Command
+Start database and emulator
+docker compose -f infra/local/docker-
+compose.yml up -d
+Run the API (migrates, seeds dev
+fixtures)
+./gradlew :server:api:run
+Open a SQL shell
+docker compose exec postgres psql -U
+app_owner -d app
+Browse the database
+docker compose --profile tools up -d
+adminer , then open localhost:8081
+Replay a recorded RevenueCat
+webhook
+./tools/replay-webhook.sh
+fixtures/webhooks/initial_purchase.json
+Import the exercise dataset
+./gradlew :tools:catalog-import:run --
+args="--source ./free-exercise-
+db/dist/exercises.json"
+Intelligent Workout Logger — Database Design
+Page 52 of 53
+
+=== PAGE 53 ===
+Pointing the apps at your laptop
+The dev flavor's API base URL is http://10.0.2.2:8080 on the Android emulator
+and http://localhost:8080 on the iOS simulator. On a physical phone, use your
+laptop's local IP address.
+Plain HTTP is allowed only in the dev flavor (Android network security config, iOS
+App Transport Security exception in the dev configuration).
+The dev flavor tells the Firebase Auth SDK to use the emulator at port 9099, so sign-
+ins create emulator users you can see at localhost:4000 .
+Open questions
+The design assumes the default in each case; changing any of them is a small migration.
+Task
+Command
+Reset everything
+docker compose down -v (deletes the volume),
+then start again
+Run database tests
+./gradlew :server:test (Testcontainers starts
+its own Postgres; Docker must be running)
+See emails the API sent
+Open localhost:8025 (Mailpit inbox)
+Chat history retention: 12 months rolling (default). Shorter is safer for health data;
+longer gives the companion more context, though summaries already cover that.
+Tombstone purge: deleted training rows are removed after 90 days (default); a phone
+offline longer than that re-downloads everything instead of syncing changes.
+Body-weight history: only the latest weight is stored (default). A weight trend chart
+(V1.1) would need a training.body_measurements table.
+High availability: off at launch (default); turn on when availability needs justify the extra cost.
+Embedding model: vector(768) is a placeholder; the dimension is fixed in the
+migration that turns on memory search.
+Intelligent Workout Logger — Database Design
+Page 53 of 53

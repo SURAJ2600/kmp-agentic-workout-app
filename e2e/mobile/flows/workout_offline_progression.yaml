@@ -1,0 +1,194 @@
+# M05 "Done when": a full workout is logged in airplane mode, and the next session suggests the right weight.
+# Cleared app, NO network → local guest (test-setup shortcut, kg) → Workouts › Exercises › "bench" → Barbell Bench Press → Add to workout →
+# 60 kg on the number keyboard × 12 reps → 3 sets (Skip rest each, every tick within 3 s) → Finish → summary
+# 3 × 60 × 12 = 2,160 kg and calories "estimated" → Done → the same exercise again → the session suggests 62.5 kg
+# (12 reps = top of the 8–12 range → +2.5 kg) and says "Last time 60 × 12".
+#   maestro --device <id> test e2e/mobile/flows/workout_offline_progression.yaml
+# Android: Maestro switches airplane mode on for the flow and always back off at the end (onFlowComplete).
+# iOS: Maestro can't cut the simulator's network, so there the same steps run online.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Workout - offline log and progression
+tags: [workout, offline]
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg # the suggestion below is in kg (an offline guest is kg anyway; this makes it explicit)
+- startRecording: workout-offline-progression
+
+# 1. Workouts › Exercises › "bench" → Barbell Bench Press - Medium Grip → Add to workout.
+- tapOn: Workouts
+- tapOn: Exercises
+- extendedWaitUntil:
+    visible:
+      id: exercises_grid
+    timeout: 15000
+- runFlow:
+    file: subflows/exercises_search.yaml
+    env:
+      QUERY: bench
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element: '^Barbell Bench Press - Medium Grip$'
+    direction: DOWN
+- tapOn: '^Barbell Bench Press - Medium Grip$'
+- extendedWaitUntil:
+    visible:
+      id: exercise_detail_add
+    timeout: 10000
+- assertNotVisible:
+    id: exercise_detail_history # never logged: no "Last time" yet
+- tapOn:
+    id: exercise_detail_add
+
+# 2. The session: 60 kg typed on the number keyboard, 12 reps.
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- assertVisible:
+    id: session_exercise_name
+    text: Barbell Bench Press - Medium Grip
+- tapOn:
+    id: session_weight_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "60"
+- tapOn:
+    id: session_keypad_done
+- tapOn:
+    id: session_reps_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "12"
+- tapOn:
+    id: session_keypad_done
+# The number and its unit are separate texts inside the stepper's value.
+- assertVisible:
+    text: '60'
+    childOf:
+      id: session_weight_value
+- assertVisible:
+    text: '12'
+    childOf:
+      id: session_reps_value
+- takeScreenshot: workout-offline-session
+
+# 3. Three sets, one tap each (the next set keeps 60 × 12).
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 0
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 1
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 2
+- takeScreenshot: workout-offline-three-sets
+
+# 4. Finish → summary: 2,160 kg volume, calories "estimated".
+- tapOn:
+    id: session_finish
+# Every set is done, so Finish saves at once; the confirm sheet only shows while sets are left.
+- runFlow:
+    when:
+      visible:
+        id: finish_confirm
+    commands:
+      - tapOn:
+          id: finish_confirm
+- extendedWaitUntil:
+    visible:
+      id: summary_screen
+    timeout: 10000
+- assertVisible:
+    id: summary_volume
+- assertVisible: '.*2,160.*'
+- assertVisible: '(?i).*estimated.*'
+- takeScreenshot: workout-offline-summary
+- tapOn:
+    id: summary_done
+# The first finished workout asks once for notifications (rest-timer alerts): not now.
+- runFlow:
+    when:
+      visible:
+        id: notif_prompt_not_now
+    commands:
+      - tapOn:
+          id: notif_prompt_not_now
+
+# 5. Same exercise again: detail shows "Last time", the new session suggests 62.5 kg. Done returns to the screen the
+# workout started from (the bench detail): go back to the grid and open it again like a user would.
+- extendedWaitUntil:
+    visible:
+      id: exercise_detail_name
+    timeout: 10000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- extendedWaitUntil:
+    visible:
+      id: exercises_grid
+    timeout: 10000
+- runFlow:
+    file: subflows/exercises_search.yaml
+    env:
+      QUERY: bench
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element: '^Barbell Bench Press - Medium Grip$'
+    direction: DOWN
+- tapOn: '^Barbell Bench Press - Medium Grip$'
+- extendedWaitUntil:
+    visible:
+      id: exercise_detail_add
+    timeout: 10000
+- scrollUntilVisible: # the line sits under the numbered steps
+    element:
+      id: exercise_detail_history
+    direction: DOWN
+- assertVisible:
+    id: exercise_detail_history
+    text: '.*Last time 60.*12.*'
+- takeScreenshot: workout-offline-detail-history
+- tapOn:
+    id: exercise_detail_add
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- assertVisible:
+    text: '62\.5'
+    childOf:
+      id: session_weight_value
+- assertVisible:
+    id: session_hint
+    text: '.*Last time 60 × 12.*'
+- takeScreenshot: workout-offline-suggestion
+- stopRecording

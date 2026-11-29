@@ -1,0 +1,49 @@
+# The E2E shortcut for flows that test what comes AFTER onboarding: a cleared app opened as a guest with onboarding
+# already done, on Today, with no taps through the welcome pages, the six questions and the consent screen.
+# Android dev build: opens yeahbuddy-e2e://setup?… (TestSetupActivity, androidApp/src/dev only; staging and prod
+# don't have it), which runs the same shared code as Get started + onboarding's Finish. iOS has no shortcut yet, so
+# there it taps through like start_guest.yaml (UNITS / HEALTH / REST are then ignored).
+# The onboarding and auth flows keep the real taps (start_guest.yaml, get there through the screens they test).
+# env, all optional:
+#   UNITS   kg | lb    weight unit (left out: the app's own, kg offline, the phone's country online)
+#   HEALTH  yes | no   health-data consent (default no, like "Not now")
+#   REST    1–300      every rest lasts this many seconds (default: the real 60–90 s)
+#   ONLINE  true       also wait until the guest reached the local server (the version line on Today)
+#   EMAIL, PASSWORD    M06: sign in to this EXISTING account (Firebase Auth emulator) instead of starting a guest —
+#                      the "second phone" of the sync flows; the account's own onboarding and consents apply, so
+#                      HEALTH can't be given with it. Android only (iOS has no shortcut yet).
+#   - runFlow: { file: subflows/test_setup.yaml, env: { ONLINE: "true" } }
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- evalScript: "${output.setupQuery = [typeof UNITS === 'undefined' ? '' : 'units=' + UNITS, typeof HEALTH === 'undefined' ? '' : 'health=' + HEALTH, typeof REST === 'undefined' ? '' : 'rest=' + REST, typeof EMAIL === 'undefined' ? '' : 'email=' + encodeURIComponent(EMAIL), typeof PASSWORD === 'undefined' ? '' : 'password=' + encodeURIComponent(PASSWORD)].filter(function (p) { return p !== '' }).join('&')}"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # A rare first start after a clear doesn't open (same reason as fresh_launch.yaml): one retry.
+      - retry:
+          maxRetries: 1
+          commands:
+            - clearState
+            - openLink: "yeahbuddy-e2e://setup?${output.setupQuery}"
+            - extendedWaitUntil:
+                visible:
+                  id: today_screen
+                timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: fresh_launch.yaml
+      - tapOn:
+          id: welcome_next
+      - tapOn:
+          id: welcome_next
+      - tapOn:
+          id: welcome_get_started
+      - runFlow: finish_onboarding.yaml
+- runFlow:
+    when:
+      true: "${typeof ONLINE !== 'undefined' && ONLINE == 'true'}"
+    commands:
+      - runFlow: server_version.yaml

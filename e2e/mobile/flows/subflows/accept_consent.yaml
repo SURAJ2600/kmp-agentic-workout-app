@@ -1,0 +1,28 @@
+# "One last step" after a new account: Continue stays disabled until 16+ and Terms are ticked (marketing stays
+# unticked: it's optional), then Continue opens the app. No Back button on this screen.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- extendedWaitUntil:
+    visible:
+      id: consent_continue
+    timeout: 20000
+- assertVisible: One last step
+- assertVisible:
+    id: consent_continue
+    enabled: false
+- assertNotVisible: Back
+- takeScreenshot: consent
+- tapOn:
+    id: consent_age_check
+- assertVisible:
+    id: consent_continue
+    enabled: false
+- tapOn:
+    id: consent_terms_check
+- takeScreenshot: consent-ticked
+- tapOn:
+    id: consent_continue
+- extendedWaitUntil:
+    notVisible:
+      id: consent_continue
+    timeout: 20000

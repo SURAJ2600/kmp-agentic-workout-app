@@ -1,0 +1,50 @@
+# M11: a new email account with the health consent and a coach called Bolt, ending on the empty chat (the same
+# steps as companion_plan_start 1–3, without its screenshots). Needs the local stack and companion-e2e.sh prep (the
+# scripted fake model). Env: EMAIL. Keeps the Firebase id in output.uid.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- runFlow: read_uid.yaml
+- runFlow:
+    file: create_account_email.yaml
+    env:
+      EMAIL: ${EMAIL}
+      PASSWORD: e2e-Passw0rd!
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible:
+      id: companion_consent_gate
+    timeout: 20000
+- tapOn:
+    id: companion_consent_review
+- extendedWaitUntil:
+    visible:
+      id: health_consent_agree
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: health_consent_age_check
+    commands:
+      - tapOn:
+          id: health_consent_age_check
+- tapOn:
+    id: health_consent_agree
+- extendedWaitUntil:
+    visible:
+      id: companion_persona_coach
+    timeout: 20000
+- tapOn:
+    id: companion_name
+- inputText: Bolt
+- hideKeyboard
+- scrollUntilVisible: # below the five style cards
+    element:
+      id: companion_save
+    direction: DOWN
+- tapOn:
+    id: companion_save
+- extendedWaitUntil:
+    visible:
+      id: chat_suggestion_0
+    timeout: 20000

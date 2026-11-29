@@ -1,0 +1,13 @@
+# M11: types TEXT into the chat and sends it, then waits for the coach's reply to finish (Send is back on).
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- tapOn:
+    id: chat_input
+- inputText: ${TEXT}
+- hideKeyboard
+- tapOn:
+    id: chat_send
+- extendedWaitUntil:
+    notVisible:
+      id: chat_typing
+    timeout: 30000

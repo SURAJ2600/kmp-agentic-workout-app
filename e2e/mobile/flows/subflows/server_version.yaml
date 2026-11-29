@@ -1,0 +1,17 @@
+# On Today, wait until the local server answered: scroll down to the dev server card at the bottom of Today and wait
+# for its version line ("0.1.0+abc1234"), which only appears once /v1/config came back.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- extendedWaitUntil:
+    visible:
+      id: today_screen
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: today_server_version
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_server_version
+      text: '\d+\.\d+\.\d+.*'
+    timeout: 20000

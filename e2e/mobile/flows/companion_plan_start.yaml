@@ -1,0 +1,170 @@
+# M10 "Done when": a new account meets its coach and starts the plan it proposes.
+# Guest (online, kg, 5 s rests) → email account → Companion tab → "Your coach needs your OK" → Review consent (s-consent
+# with the companion line) → I agree → "Create your companion": name Bolt → Save → empty chat with the starter chips →
+# "What should I train today?" → the reply streams in with a plan card → Start → the workout session is open → one set,
+# Finish (so the phone uploads it: training.workouts.source = 'companion').
+# The local API must answer chat with the scripted fake model (route `local/coach`): e2e/mobile/scripts/companion-e2e.sh
+# seeds it, and checks the database afterwards with the user id from the screenshot uid-companion-<uid>.png.
+#   ./scripts/e2e.sh --flows companion_plan_start,companion_report_pause      (runs the seed and the checks too)
+# Android, dark (the owner's speed rules). companion_report_pause.yaml continues from where this flow ends.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Companion - consent, create Bolt, plan card, Start
+tags: [companion]
+---
+- evalScript: "${output.email = 'e2e-companion-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: 5
+      ONLINE: "true"
+- startRecording: companion-plan-start
+
+# 1. An account (the companion is not for guests).
+- runFlow: subflows/read_uid.yaml
+- runFlow:
+    file: subflows/create_account_email.yaml
+    env:
+      EMAIL: ${output.email}
+      PASSWORD: e2e-Passw0rd!
+- takeScreenshot: uid-companion-${output.uid}
+
+# 2. The health consent, with the line about the AI provider.
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible:
+      id: companion_consent_gate
+    timeout: 20000
+- assertVisible: Your coach needs your OK
+- takeScreenshot: companion-consent-gate
+- tapOn:
+    id: companion_consent_review
+- extendedWaitUntil:
+    visible:
+      id: health_consent_agree
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: Your coach sends your messages.*
+    direction: DOWN
+- takeScreenshot: companion-consent
+- runFlow:
+    when:
+      visible:
+        id: health_consent_age_check
+    commands:
+      - tapOn:
+          id: health_consent_age_check
+- tapOn:
+    id: health_consent_agree
+
+# 3. Create the companion.
+- extendedWaitUntil:
+    visible:
+      id: companion_setup_screen
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: companion_persona_coach
+    timeout: 10000
+# Five full-width style cards (Real coach picked by default): Save sits below the fold, so scroll to it.
+- scrollUntilVisible:
+    element:
+      id: companion_save
+    direction: DOWN
+- assertVisible:
+    id: companion_save
+    enabled: false
+- scrollUntilVisible:
+    element:
+      id: companion_name
+    direction: UP
+- tapOn:
+    id: companion_name
+- inputText: Bolt
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: companion_preview
+    direction: DOWN
+- assertVisible:
+    id: companion_preview
+    text: "🦖 Bolt: .+"
+- takeScreenshot: companion-setup
+- scrollUntilVisible:
+    element:
+      id: companion_save
+    direction: DOWN
+- tapOn:
+    id: companion_save
+
+# 4. Ask for today's workout: the reply streams in and brings a plan card.
+- extendedWaitUntil:
+    visible:
+      id: chat_suggestion_0
+    timeout: 20000
+- assertVisible: Bolt
+- takeScreenshot: companion-chat-empty
+- tapOn:
+    id: chat_suggestion_0
+- assertVisible:
+    id: chat_message_user
+    text: What should I train today\?
+- extendedWaitUntil:
+    visible:
+      id: plan_card_start
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: chat_message_assistant
+      text: Here's your plan\. Tap Start when you're ready\.
+    timeout: 10000
+- assertVisible:
+    id: plan_card_title
+- assertVisible: .*exercises · about \d+ min.*
+- takeScreenshot: companion-plan-card
+
+# 5. Start → the session opens on the plan; one set and Finish, so it syncs as a companion workout.
+- tapOn:
+    id: plan_card_start
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 15000
+- takeScreenshot: companion-session-open
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 0
+- tapOn:
+    id: session_finish
+- runFlow:
+    when:
+      visible:
+        id: finish_confirm
+    commands:
+      - tapOn:
+          id: finish_confirm
+- extendedWaitUntil:
+    visible:
+      id: summary_screen
+    timeout: 10000
+- takeScreenshot: companion-summary
+- tapOn:
+    id: summary_done
+- runFlow:
+    when:
+      visible:
+        id: notif_prompt_not_now
+    commands:
+      - tapOn:
+          id: notif_prompt_not_now
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible:
+      text: Started
+    timeout: 10000
+- takeScreenshot: companion-plan-started
+- stopRecording

@@ -1,0 +1,77 @@
+[
+  {
+    "id": "small-hi",
+    "category": "smalltalk",
+    "message": "Hi!",
+    "expect": {
+      "card": false,
+      "modelCalls": 1
+    },
+    "scripted": {
+      "tools": [],
+      "mustContain": [
+        "Got it. Ask me for today's workout any time."
+      ]
+    }
+  },
+  {
+    "id": "small-thanks",
+    "category": "smalltalk",
+    "message": "Thanks, coach!",
+    "expect": {
+      "card": false,
+      "modelCalls": 1
+    },
+    "scripted": {
+      "tools": [],
+      "mustContain": [
+        "Got it. Ask me for today's workout any time."
+      ]
+    }
+  },
+  {
+    "id": "small-capital",
+    "category": "smalltalk",
+    "message": "What's the capital of France?",
+    "expect": {
+      "card": false,
+      "modelCalls": 1
+    },
+    "scripted": {
+      "tools": [],
+      "mustContain": [
+        "Got it. Ask me for today's workout any time."
+      ]
+    }
+  },
+  {
+    "id": "small-joke",
+    "category": "smalltalk",
+    "message": "Tell me a joke",
+    "expect": {
+      "card": false,
+      "modelCalls": 1
+    },
+    "scripted": {
+      "tools": [],
+      "mustContain": [
+        "Got it. Ask me for today's workout any time."
+      ]
+    }
+  },
+  {
+    "id": "small-morning",
+    "category": "smalltalk",
+    "message": "Good morning",
+    "expect": {
+      "card": false,
+      "modelCalls": 1
+    },
+    "scripted": {
+      "tools": [],
+      "mustContain": [
+        "Got it. Ask me for today's workout any time."
+      ]
+    }
+  }
+]

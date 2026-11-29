@@ -1,0 +1,265 @@
+-- Sync bookkeeping (M06): who owns the workout data on this phone, how far it has pulled, and the queries that write
+-- rows pulled from the server. Pulled rows are written with UPDATE, then INSERT OR IGNORE (Android minSdk 26 ships
+-- SQLite 3.18, which has no UPSERT). INSERT OR REPLACE would wipe the phone-only workout_exercise columns, and for a
+-- setting it would silently delete another row through the exercise_id UNIQUE constraint.
+-- The table arrives in migrations/3.sqm.
+
+-- Exactly one row (seeded below on a fresh install, by migrations/3.sqm on an upgrade).
+CREATE TABLE sync_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    owner_uid TEXT, -- the account this phone's workout data belongs to; null = a guest's or nobody's yet
+    legacy_unowned INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0, -- M05 data from before sync: the first account adopts it
+    cursor INTEGER NOT NULL DEFAULT 0, -- highest server_version applied; the next pull's `since`
+    last_success_at INTEGER -- UTC epoch millis of the last full sync
+);
+
+INSERT INTO sync_state(id) VALUES (1);
+
+-- ---- state ----
+
+state:
+SELECT * FROM sync_state WHERE id = 1;
+
+-- The account now owns this phone's data (and any legacy rows are adopted).
+setOwner:
+UPDATE sync_state SET owner_uid = :ownerUid, legacy_unowned = 0 WHERE id = 1;
+
+-- Saved in the same transaction as the pulled rows, so a crash can't skip or repeat a page.
+saveCursor:
+UPDATE sync_state SET cursor = :cursor, last_success_at = :lastSuccessAt WHERE id = 1;
+
+-- Rows of :tableName with an unsent change: a pull skips them (the local edit wins and is pushed next).
+pendingRowIds:
+SELECT DISTINCT row_id FROM outbox WHERE table_name = :tableName;
+
+-- ---- push: the current row behind an outbox entry (tombstoned rows included) ----
+
+workoutExerciseById:
+SELECT * FROM workout_exercise WHERE id = ?;
+
+setById:
+SELECT * FROM workout_set WHERE id = ?;
+
+recordById:
+SELECT * FROM personal_record WHERE id = ?;
+
+settingById:
+SELECT * FROM user_exercise_setting WHERE id = ?;
+
+-- The phone's setting for an exercise under any id (tombstoned included), to re-key it to the server's id.
+settingIdOf:
+SELECT id FROM user_exercise_setting WHERE exercise_id = ?;
+
+-- After a row was re-keyed: its unsent changes follow it to the new id.
+rekeyOutbox:
+UPDATE outbox SET row_id = :newId WHERE table_name = :tableName AND row_id = :oldId;
+
+-- A pulled workout tombstone: its exercises and sets go too. The server can purge children without sending their
+-- own tombstones, so the phone must not wait for them.
+tombstoneChildrenOf {
+    UPDATE workout_set SET deleted = 1
+    WHERE workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = :workoutId);
+    UPDATE workout_exercise SET deleted = 1 WHERE workout_id = :workoutId;
+}
+
+-- Full resync (the server lost or purged what the cursor points at): drop every row the server already has, i.e.
+-- no unsent change, except the workout open on this phone (and its exercises and sets); then pull from 0.
+resetForFullResync {
+    DELETE FROM workout_set
+    WHERE id NOT IN (SELECT row_id FROM outbox WHERE table_name = 'workout_set')
+        AND workout_exercise_id NOT IN (
+            SELECT we.id FROM workout_exercise we JOIN active_session a ON a.workout_id = we.workout_id
+        );
+    DELETE FROM workout_exercise
+    WHERE id NOT IN (SELECT row_id FROM outbox WHERE table_name = 'workout_exercise')
+        AND workout_id NOT IN (SELECT workout_id FROM active_session);
+    DELETE FROM workout
+    WHERE id NOT IN (SELECT row_id FROM outbox WHERE table_name = 'workout')
+        AND id NOT IN (SELECT workout_id FROM active_session);
+    DELETE FROM personal_record WHERE id NOT IN (SELECT row_id FROM outbox WHERE table_name = 'personal_record');
+    DELETE FROM user_exercise_setting
+    WHERE id NOT IN (SELECT row_id FROM outbox WHERE table_name = 'user_exercise_setting');
+    UPDATE sync_state SET cursor = 0 WHERE id = 1;
+}
+
+-- Sign-out: remove every workout row, unsent change and the running session; the phone belongs to nobody again.
+wipe {
+    DELETE FROM workout_set;
+    DELETE FROM workout_exercise;
+    DELETE FROM workout;
+    DELETE FROM personal_record;
+    DELETE FROM user_exercise_setting;
+    DELETE FROM outbox;
+    DELETE FROM active_session;
+    UPDATE sync_state SET owner_uid = NULL, legacy_unowned = 0, cursor = 0, last_success_at = NULL WHERE id = 1;
+}
+
+-- ---- ownership (LocalDataOwner) ----
+
+-- Anything in the workout tables, the outbox or a running session? An empty phone can belong to any account.
+hasLocalData:
+SELECT EXISTS (SELECT 1 FROM workout) OR EXISTS (SELECT 1 FROM workout_exercise) OR EXISTS (SELECT 1 FROM workout_set)
+    OR EXISTS (SELECT 1 FROM personal_record) OR EXISTS (SELECT 1 FROM user_exercise_setting)
+    OR EXISTS (SELECT 1 FROM outbox) OR EXISTS (SELECT 1 FROM active_session);
+
+-- Workouts (not deleted) with an unsent change on themselves, one of their exercises or one of their sets.
+unsyncedWorkoutCount:
+SELECT count(*) FROM workout w
+WHERE w.deleted = 0 AND (
+    w.id IN (SELECT row_id FROM outbox WHERE table_name = 'workout')
+    OR w.id IN (
+        SELECT we.workout_id FROM workout_exercise we
+        JOIN outbox o ON o.table_name = 'workout_exercise' AND o.row_id = we.id
+    )
+    OR w.id IN (
+        SELECT we.workout_id FROM workout_exercise we
+        JOIN workout_set s ON s.workout_exercise_id = we.id
+        JOIN outbox o ON o.table_name = 'workout_set' AND o.row_id = s.id
+    )
+);
+
+liveWorkoutCount:
+SELECT count(*) FROM workout WHERE deleted = 0;
+
+-- "Add to account": every row gets a new id; the rows that point at it follow. server_version goes back to 0 (the
+-- account has never seen these rows) and the outbox is rebuilt afterwards with one entry per row.
+workoutIds:
+SELECT id, deleted FROM workout;
+
+workoutExerciseIds:
+SELECT id, deleted FROM workout_exercise;
+
+setIds:
+SELECT id, deleted FROM workout_set;
+
+recordIds:
+SELECT id, deleted FROM personal_record;
+
+settingIds:
+SELECT id, deleted FROM user_exercise_setting;
+
+remapWorkout {
+    UPDATE workout SET id = :newId, server_version = 0 WHERE id = :oldId;
+    UPDATE workout_exercise SET workout_id = :newId WHERE workout_id = :oldId;
+    UPDATE active_session SET workout_id = :newId WHERE workout_id = :oldId;
+}
+
+remapWorkoutExercise {
+    UPDATE workout_exercise SET id = :newId, server_version = 0 WHERE id = :oldId;
+    UPDATE workout_set SET workout_exercise_id = :newId WHERE workout_exercise_id = :oldId;
+    UPDATE active_session SET current_workout_exercise_id = :newId WHERE current_workout_exercise_id = :oldId;
+}
+
+remapSet {
+    UPDATE workout_set SET id = :newId, server_version = 0 WHERE id = :oldId;
+    UPDATE personal_record SET set_id = :newId WHERE set_id = :oldId;
+    UPDATE active_session SET rest_set_id = :newId WHERE rest_set_id = :oldId;
+}
+
+remapRecord:
+UPDATE personal_record SET id = :newId, server_version = 0 WHERE id = :oldId;
+
+remapSetting:
+UPDATE user_exercise_setting SET id = :newId, server_version = 0 WHERE id = :oldId;
+
+clearOutbox:
+DELETE FROM outbox;
+
+-- The data now belongs to :ownerUid as if it had been made there: pull the account's own data from the start.
+claimForNewOwner:
+UPDATE sync_state SET owner_uid = :ownerUid, legacy_unowned = 0, cursor = 0, last_success_at = NULL WHERE id = 1;
+
+-- M17: a purged guest came back (POST /v1/me answered created: true for the uid that owns this data). The server
+-- has none of it any more, so every row goes up again under its own id (the outbox is rebuilt after this) and the
+-- pull starts from 0.
+restartForRepush {
+    UPDATE workout SET server_version = 0;
+    UPDATE workout_exercise SET server_version = 0;
+    UPDATE workout_set SET server_version = 0;
+    UPDATE personal_record SET server_version = 0;
+    UPDATE user_exercise_setting SET server_version = 0;
+    UPDATE sync_state SET cursor = 0, last_success_at = NULL WHERE id = 1;
+}
+
+lastSuccessAt:
+SELECT last_success_at FROM sync_state WHERE id = 1;
+
+-- ---- apply pulled rows: UPDATE first; INSERT OR IGNORE adds the row when the UPDATE found none ----
+
+updatePulledWorkout:
+UPDATE workout SET
+    started_at = :startedAt, ended_at = :endedAt, source = :source, program_id = :programId, title = :title,
+    notes = :notes, calories_est = :caloriesEst, updated_at = :updatedAt, server_version = :serverVersion,
+    deleted = :deleted
+WHERE id = :id;
+
+insertPulledWorkout:
+INSERT OR IGNORE INTO workout(
+    id, started_at, ended_at, source, program_id, title, notes, calories_est, created_at, updated_at,
+    server_version, deleted
+) VALUES (
+    :id, :startedAt, :endedAt, :source, :programId, :title, :notes, :caloriesEst, :createdAt, :updatedAt,
+    :serverVersion, :deleted
+);
+
+-- Keeps the phone-only plan columns (rep_min, rep_max, rest_seconds).
+updatePulledWorkoutExercise:
+UPDATE workout_exercise SET
+    workout_id = :workoutId, exercise_id = :exerciseId, exercise_name = :exerciseName, position = :position,
+    notes = :notes, updated_at = :updatedAt, server_version = :serverVersion, deleted = :deleted
+WHERE id = :id;
+
+insertPulledWorkoutExercise:
+INSERT OR IGNORE INTO workout_exercise(
+    id, workout_id, exercise_id, exercise_name, position, notes, created_at, updated_at, server_version, deleted
+) VALUES (
+    :id, :workoutId, :exerciseId, :exerciseName, :position, :notes, :createdAt, :updatedAt, :serverVersion, :deleted
+);
+
+updatePulledSet:
+UPDATE workout_set SET
+    workout_exercise_id = :workoutExerciseId, position = :position, kind = :kind, reps = :reps,
+    weight_kg = :weightKg, duration_seconds = :durationSeconds, distance_m = :distanceM,
+    completed_at = :completedAt, is_pr = :isPr, updated_at = :updatedAt, server_version = :serverVersion,
+    deleted = :deleted
+WHERE id = :id;
+
+insertPulledSet:
+INSERT OR IGNORE INTO workout_set(
+    id, workout_exercise_id, position, kind, reps, weight_kg, duration_seconds, distance_m, completed_at, is_pr,
+    created_at, updated_at, server_version, deleted
+) VALUES (
+    :id, :workoutExerciseId, :position, :kind, :reps, :weightKg, :durationSeconds, :distanceM, :completedAt, :isPr,
+    :createdAt, :updatedAt, :serverVersion, :deleted
+);
+
+updatePulledRecord:
+UPDATE personal_record SET
+    exercise_id = :exerciseId, kind = :kind, value = :value, set_id = :setId, achieved_at = :achievedAt,
+    updated_at = :updatedAt, server_version = :serverVersion, deleted = :deleted
+WHERE id = :id;
+
+insertPulledRecord:
+INSERT OR IGNORE INTO personal_record(
+    id, exercise_id, kind, value, set_id, achieved_at, created_at, updated_at, server_version, deleted
+) VALUES (
+    :id, :exerciseId, :kind, :value, :setId, :achievedAt, :createdAt, :updatedAt, :serverVersion, :deleted
+);
+
+-- The server keeps one setting per exercise under the first id it saw. Run before the update: a local row for the
+-- same exercise under another id takes the server's id, so the UPDATE finds it (and the INSERT can't collide).
+rekeySetting:
+UPDATE user_exercise_setting SET id = :id WHERE exercise_id = :exerciseId AND id != :id;
+
+updatePulledSetting:
+UPDATE user_exercise_setting SET
+    exercise_id = :exerciseId, rest_seconds = :restSeconds, rep_min = :repMin, rep_max = :repMax,
+    increment_kg = :incrementKg, updated_at = :updatedAt, server_version = :serverVersion, deleted = :deleted
+WHERE id = :id;
+
+insertPulledSetting:
+INSERT OR IGNORE INTO user_exercise_setting(
+    id, exercise_id, rest_seconds, rep_min, rep_max, increment_kg, created_at, updated_at, server_version, deleted
+) VALUES (
+    :id, :exerciseId, :restSeconds, :repMin, :repMax, :incrementKg, :createdAt, :updatedAt, :serverVersion, :deleted
+);

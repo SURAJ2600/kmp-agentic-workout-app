@@ -1,0 +1,63 @@
+-- v1 -> v2: the exercise library (M03). Same CREATE statements as Catalog.sq; verifyMigrations checks they match.
+CREATE TABLE catalog_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    search_text TEXT NOT NULL, -- name + muscles, lower-case, accents removed (CatalogSearch.normalize)
+    body_part TEXT NOT NULL,
+    primary_muscles TEXT NOT NULL, -- JSON array of strings
+    secondary_muscles TEXT NOT NULL, -- JSON array
+    equipment TEXT NOT NULL,
+    level TEXT NOT NULL,
+    category TEXT NOT NULL,
+    ppl_tag TEXT,
+    force TEXT,
+    mechanic TEXT,
+    met REAL,
+    default_rest_seconds INTEGER NOT NULL,
+    instructions TEXT NOT NULL, -- JSON array, in order
+    contraindications TEXT NOT NULL, -- JSON array
+    alternative_ids TEXT NOT NULL, -- JSON array
+    featured INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    hidden INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0 -- hidden on the server: kept, never shown
+);
+
+CREATE INDEX ix_catalog_exercise_browse ON catalog_exercise(hidden, featured, name);
+
+CREATE TABLE catalog_exercise_media (
+    exercise_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    path TEXT, -- relative media path; the app builds the URL from its own media base URL
+    url TEXT NOT NULL, -- the server's URL, used only when there is no path
+    PRIMARY KEY (exercise_id, position)
+);
+
+CREATE TABLE catalog_program (
+    id TEXT NOT NULL PRIMARY KEY,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    split TEXT NOT NULL,
+    level TEXT NOT NULL,
+    location_type TEXT NOT NULL,
+    description TEXT,
+    hidden INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TABLE catalog_program_item (
+    program_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    exercise_id TEXT NOT NULL,
+    sets INTEGER NOT NULL,
+    rep_min INTEGER NOT NULL,
+    rep_max INTEGER NOT NULL,
+    rest_seconds INTEGER,
+    PRIMARY KEY (program_id, position)
+);
+
+-- One row: the catalog version on this phone (sent back as `since`) and the ETag of the last 200.
+CREATE TABLE catalog_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    version INTEGER NOT NULL,
+    etag TEXT
+);

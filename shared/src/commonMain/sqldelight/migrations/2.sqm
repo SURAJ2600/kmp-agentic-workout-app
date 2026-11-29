@@ -1,0 +1,109 @@
+-- v2 -> v3: the workout log (M05). Drops the v1 placeholder `workout` table (never written by the app; SQLite's
+-- RENAME COLUMN needs API 30) and creates the tables in Workout.sq and Training.sq with the same CREATE statements
+-- (verifyMigrations checks they match).
+DROP TABLE workout;
+
+CREATE TABLE workout (
+    id TEXT NOT NULL PRIMARY KEY, -- UUIDv7, made on the phone
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER, -- null while the workout is in progress
+    source TEXT NOT NULL CHECK (source IN ('empty', 'program', 'exercise', 'repeat')),
+    program_id TEXT,
+    title TEXT,
+    notes TEXT,
+    calories_est INTEGER, -- computed at finish (rules/Calories)
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_workout_state ON workout(deleted, ended_at, started_at);
+
+CREATE TABLE workout_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    workout_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    exercise_name TEXT NOT NULL, -- local copy: still shown if the catalog hides the exercise
+    position INTEGER NOT NULL,
+    notes TEXT,
+    rep_min INTEGER, -- the plan for this workout (program item or user setting); local only
+    rep_max INTEGER,
+    rest_seconds INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_workout_exercise_workout ON workout_exercise(workout_id, position);
+
+CREATE INDEX ix_workout_exercise_exercise ON workout_exercise(exercise_id);
+
+CREATE TABLE workout_set (
+    id TEXT NOT NULL PRIMARY KEY,
+    workout_exercise_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'working' CHECK (kind IN ('warmup', 'working', 'drop', 'failure')),
+    reps INTEGER CHECK (reps BETWEEN 0 AND 1000),
+    weight_kg REAL CHECK (weight_kg BETWEEN 0 AND 9999.99), -- always kg, 2 decimals; shown in the user's unit
+    duration_seconds INTEGER CHECK (duration_seconds >= 0),
+    distance_m INTEGER CHECK (distance_m >= 0),
+    completed_at INTEGER, -- null = planned, not done yet
+    is_pr INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_workout_set_exercise ON workout_set(workout_exercise_id, position);
+
+CREATE TABLE personal_record (
+    id TEXT NOT NULL PRIMARY KEY,
+    exercise_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('max_weight', 'e1rm', 'max_reps_at_weight', 'max_duration')),
+    value REAL NOT NULL, -- kg, kg, reps or seconds (by kind)
+    set_id TEXT,
+    achieved_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ix_personal_record_exercise ON personal_record(exercise_id, kind);
+
+CREATE TABLE user_exercise_setting (
+    id TEXT NOT NULL PRIMARY KEY,
+    exercise_id TEXT NOT NULL UNIQUE,
+    rest_seconds INTEGER,
+    rep_min INTEGER,
+    rep_max INTEGER,
+    increment_kg REAL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TABLE outbox (
+    change_id TEXT NOT NULL PRIMARY KEY,
+    table_name TEXT NOT NULL CHECK (
+        table_name IN ('workout', 'workout_exercise', 'workout_set', 'personal_record', 'user_exercise_setting')
+    ),
+    row_id TEXT NOT NULL,
+    op TEXT NOT NULL CHECK (op IN ('upsert', 'delete')),
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX ix_outbox_created ON outbox(created_at);
+
+CREATE TABLE active_session (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    workout_id TEXT NOT NULL,
+    current_workout_exercise_id TEXT,
+    rest_set_id TEXT, -- the set whose rest is running; null = no rest
+    rest_started_at INTEGER,
+    rest_ends_at INTEGER
+);

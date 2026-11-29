@@ -1,0 +1,15 @@
+// iOS app identity + settings shared by every build: the ONE place to rename the iOS app (Android: gradle.properties).
+// Dev.xcconfig / Staging.xcconfig / Prod.xcconfig include this file and add the per-environment values
+// (like Android product flavors). Note: `//` starts a comment in .xcconfig, so URLs use `/$()/` (an empty
+// variable) to keep the double slash.
+
+APP_BASE_NAME = YeahBuddy
+APP_BASE_ID = app.yeahbuddy
+
+// Per environment: APP_ENV (dev / staging / prod), APP_NAME, APP_ID_SUFFIX, API_BASE_URL, SENTRY_DSN and
+// KOTLIN_FRAMEWORK_BUILD_TYPE (which Kotlin framework Gradle builds; required because Xcode's custom
+// "Staging" configuration is neither "Debug" nor "Release", which is all the Kotlin plugin knows by itself).
+APP_ID = $(APP_BASE_ID)$(APP_ID_SUFFIX)
+
+// Info.plist goes through the C preprocessor so it can hold #ifdef blocks (see iosApp/Info.plist).
+INFOPLIST_PREPROCESS = YES

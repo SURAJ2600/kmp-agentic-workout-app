@@ -1,0 +1,105 @@
+# M03 "the library works offline": a fresh install with NO network shows the exercise library from the snapshot
+# bundled in the app, search and the equipment chip narrow it, and an exercise opens with its numbered steps. Images
+# are never bundled and nothing is cached on a fresh install, so the photo areas show the placeholder, not an error.
+#   maestro --device <id> test e2e/mobile/flows/catalog_browse_offline.yaml
+# Android: Maestro switches airplane mode on for the flow and always back off at the end (onFlowComplete).
+# iOS: Maestro can't cut the simulator's network, so there the flow checks the same screens online; run it with the
+# Mac's network off (or the local API stopped) for a true offline check.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Catalog - browse the library offline
+tags: [catalog, offline]
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+
+# Cleared app → offline guest with onboarding done (test-setup shortcut; it waits for Today itself, the server
+# version never shows offline).
+- runFlow: subflows/test_setup.yaml
+
+# 1. Workouts → the library is there straight from the bundled snapshot (no "No exercises yet").
+- tapOn: Workouts
+- tapOn: Exercises # M05: Workouts opens on Programs; the library is the other side of the switch
+- extendedWaitUntil:
+    visible:
+      id: exercises_grid
+    timeout: 15000
+- assertNotVisible:
+    id: exercises_empty
+- assertVisible:
+    id: exercises_count
+    text: '\d{3,} exercises'
+- assertVisible:
+    id: exercise_card
+- takeScreenshot: catalog-offline-library
+
+# 2. Search "row": fewer exercises, still a grid.
+- tapOn:
+    id: exercises_search
+- inputText: row
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: exercises_count
+      text: '\d{1,2} exercises'
+    timeout: 5000
+- assertVisible:
+    id: exercise_card
+- takeScreenshot: catalog-offline-search-row
+
+# 3. Equipment chip Barbell (AND with the search): every card left is a barbell exercise. The chips are one
+# scrolling row (Filters, then body parts and equipment alternating, Barbell near the front); swipe it left only if
+# Barbell isn't on screen. The row sits just under the search field (~23% down on a phone; check
+# `maestro hierarchy` if the iOS layout differs).
+- repeat:
+    while:
+      notVisible: '^Barbell$'
+    times: 6
+    commands:
+      - swipe:
+          start: 85%, 23%
+          end: 15%, 23%
+          duration: 400
+- tapOn: '^Barbell$'
+- extendedWaitUntil:
+    visible:
+      id: exercises_count
+      text: '\d{1,2} exercises?'
+    timeout: 5000
+- assertNotVisible:
+    id: exercises_no_results
+- assertVisible: '(?i).*row.*'
+- assertVisible: 'Barbell · .*'
+- takeScreenshot: catalog-offline-row-barbell
+
+# 4. Open the first card → detail with its name, the photo area (placeholder: not cached) and numbered steps.
+- tapOn:
+    id: exercise_card
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: exercise_detail_name
+    timeout: 10000
+- assertVisible:
+    id: exercise_detail_images
+- assertNotVisible: '(?i).*(error|went wrong|try again|no longer in the library).*'
+- takeScreenshot: catalog-offline-detail
+- scrollUntilVisible:
+    element:
+      id: exercise_detail_steps
+    direction: DOWN
+- assertVisible: 'Step 1: .*'
+- assertVisible: 'Step 2: .*'
+- takeScreenshot: catalog-offline-detail-steps

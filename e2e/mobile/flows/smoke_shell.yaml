@@ -1,0 +1,49 @@
+# Smoke test for the app shell: a guest with onboarding done (the test-setup shortcut; the welcome pages and
+# onboarding have their own flows) reaches the LOCAL server (its version shows), and every tab opens (Companion is
+# locked for a guest, so it shows the save-progress sheet instead). Same flow on Android and iOS. Needs the local stack: ./scripts/dev-up.sh
+#   maestro --device <id> test e2e/mobile/flows/smoke_shell.yaml                       (dev app, default)
+#   maestro --device <id> test -e APP_ID=app.yeahbuddy.staging e2e/mobile/flows/smoke_shell.yaml
+# Default = the dev build (the one pointed at the local server). A flow-level `env:` default would beat `-e`,
+# so the fallback is a JS expression instead.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Smoke - app shell
+tags: [smoke]
+---
+# Cleared app → guest with onboarding done (test_setup). It waits until the server card shows the version line
+# ("0.1.0+abc1234"), which only appears once the local server answered /v1/config.
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      ONLINE: "true"
+- assertVisible: Today
+- assertVisible:
+    id: today_server_status
+    text: Online
+- takeScreenshot: today
+
+# Tabs are tapped by their label on both platforms (iOS tab-bar buttons ignore accessibilityIdentifier).
+- tapOn: Workouts
+- tapOn: Exercises # M05: Workouts opens on Programs; the library is the other side of the switch
+- extendedWaitUntil: # the exercise library (M03)
+    visible:
+      id: exercises_grid
+    timeout: 15000
+- takeScreenshot: workouts
+
+- tapOn: Companion
+- assertVisible:
+    id: save_progress_sheet
+- tapOn:
+    id: save_progress_not_now
+
+- tapOn: Profile
+- assertVisible:
+    id: profile_account_row
+- takeScreenshot: profile
+- runFlow: subflows/open_account.yaml
+- assertVisible:
+    id: account_uid
+
+- tapOn: Today
+- assertVisible:
+    id: today_screen

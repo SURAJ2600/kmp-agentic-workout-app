@@ -1,0 +1,192 @@
+# CI for every pull request and every push to main. Jobs mirror the local gate (CLAUDE.md › Commands).
+# Lint and shared/server tests always run. The ios, android and web jobs run only when their files change
+# (.claude/skills/e2e/scope.sh, plus the build files each depends on; a CI change runs everything). This matters
+# most for the macOS iOS job: macOS minutes count 10x against the private repo's free 2,000 minutes a month.
+name: CI
+
+# PAUSED until release (the owner, 2026-11-27): the free 2,000 minutes ran out, so nothing runs on push or pull request.
+# Before every push run ./scripts/ci-local.sh (the same jobs on the Mac); the pre-push hook checks it. Run this
+# workflow by hand from the Actions tab ("Run workflow") if needed. After release, put the two triggers back:
+#   pull_request:
+#   push:
+#     branches: [main]
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.scope.outputs.ios }}
+      android: ${{ steps.scope.outputs.android }}
+      web: ${{ steps.scope.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scope.sh diffs against the base commit
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          set_all() { for job in ios android web; do echo "$job=$1" >>"$GITHUB_OUTPUT"; done; }
+          # Manual runs, a new branch (before = 000…) or an unknown base: run everything.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            set_all true
+            exit 0
+          fi
+          files="$(git diff --name-only "$base"...HEAD)"
+          # A CI change runs every job, so the edited workflow is tested.
+          if grep -q '^\.github/' <<<"$files"; then
+            set_all true
+            exit 0
+          fi
+          suites="$(.claude/skills/e2e/scope.sh "$base")"
+          echo "Suites for this change: $suites"
+          job() { # job <name> <extra files regex>: on when scope.sh names the suite or an extra file changed
+            if grep -qx "$1" <<<"$suites" || grep -qE "$2" <<<"$files"; then on=true; else on=false; fi
+            echo "$1=$on" | tee -a "$GITHUB_OUTPUT"
+          }
+          # Gradle build files (wrapper, version catalog, convention plugins) build both apps' shared code.
+          gradle_build='^(gradle/|build-logic/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$)'
+          job ios "$gradle_build"
+          job android "$gradle_build"
+          job web '^docs/design/tokens\.json$' # the web tests read token values from it
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-gradle
+      - name: Spotless, detekt, design tokens up to date (Swift lint runs in the ios job)
+        run: ./scripts/lint.sh kotlin
+
+  shared-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-gradle
+      # Docker is available on ubuntu runners, so the server tests' Testcontainers Postgres runs.
+      # FirebaseEmulatorIT (server/api) needs the Auth emulator from infra/local; here it must run, not skip.
+      - name: Start the Firebase Auth emulator
+        run: docker compose -f infra/local/docker-compose.yml up -d --wait firebase-auth
+      - name: Shared and server tests, coverage
+        env:
+          APP_ENV: local
+          FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
+          YB_REQUIRE_FIREBASE_EMULATOR: "true"
+        run: >
+          ./gradlew :shared:jvmTest :shared:testAndroidHostTest
+          :server:api:test :server:admin:test :server:worker:test
+          koverXmlReport koverVerify
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-and-coverage-reports
+          path: |
+            **/build/reports/kover/
+            **/build/reports/tests/
+          retention-days: 7
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-gradle
+      - name: Android lint, unit tests and dev build
+        run: ./gradlew :androidApp:lintDevDebug :androidApp:testDevDebugUnitTest :androidApp:assembleDevDebug
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: android-lint-report
+          path: androidApp/build/reports/
+          retention-days: 7
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: e2e/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/web/package-lock.json
+      - run: npm ci
+      # Browsers are cached per Playwright version; on a hit only the system libraries are installed.
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >>"$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Playwright (desktop + mobile, Chromium)
+        run: npx playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/web/playwright-report/
+          retention-days: 7
+
+  ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    # Xcode 26 image. If this label isn't available, use macos-15 and pick Xcode 26 with xcode-select.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # Swift lint first: a formatting slip fails in seconds, before the long Kotlin/Native build.
+      - name: Install XcodeGen, SwiftLint, SwiftFormat
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install xcodegen swiftlint swiftformat
+      - name: Swift lint and format
+        run: ./scripts/lint.sh swift
+      - uses: ./.github/actions/setup-gradle
+      # Kotlin/Native toolchain and dependencies (~1 GB): reused until the catalog changes.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
+      - name: Shared tests on the iOS simulator
+        run: ./gradlew :shared:iosSimulatorArm64Test
+      - name: Generate the Xcode project
+        run: cd iosApp && xcodegen generate
+      - name: Build and test the dev app
+        run: >
+          xcodebuild test -project iosApp/iosApp.xcodeproj -scheme iosApp
+          -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+          -derivedDataPath iosApp/build.noindex CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO

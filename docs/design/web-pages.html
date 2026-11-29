@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YeahBuddy web pages</title>
+<meta name="description" content="Design doc for YeahBuddy's secondary web pages: privacy, terms, support, account deletion, waitlist confirmed, unsubscribe and 404, at desktop and mobile width.">
+<meta name="theme-color" content="#0D1726">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=arrow_back,check,check_circle,delete,error,expand_more,home,info,lock,mail,mark_email_read,open_in_new,schedule,smartphone,warning&display=block">
+<style>
+/* ===== Tokens: values from docs/design/tokens.json (dark theme) ===== */
+:root {
+  --background: #0D1726; --surface: #14213A; --surfaceRaised: #1C2C47; --outline: #2C3F5E; --outlineStrong: #5A6F8F;
+  --text: #EEF2F7; --textSecondary: #AEBBCC; --textTertiary: #8495AD;
+  --accent: #FF8A2A; --onAccent: #0D1726; --accentInk: #FF9A47; --error: #FF7A7A; --warning: #F5B83D; --scrim: #050A12B3;
+  --push: #6CBBF2; --pull: #56C493; --legs: #CCD66A; --core: #B9C5D3; --cardio: #A99CF2; --tint-pct: 16%;
+  --font-display: Archivo, "Arial Narrow", sans-serif;
+  --font-ui: -apple-system, "SF Pro Text", Roboto, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sp-xxs: 2px; --sp-xs: 4px; --sp-sm: 8px; --sp-md: 12px; --sp-lg: 16px; --sp-xl: 20px; --sp-2xl: 24px; --sp-3xl: 32px; --sp-4xl: 40px; --sp-5xl: 48px; --sp-6xl: 64px;
+  --r-xs: 4px; --r-sm: 8px; --r-md: 12px; --r-lg: 20px; --r-full: 999px;
+  --sz-touchMin: 48px; --sz-buttonPrimary: 56px; --sz-buttonSecondary: 48px;
+  --b-strong: 2px; --b-splitBand: 4px;
+  --m-fast: 150ms; --m-base: 250ms; --ease-easeOut: cubic-bezier(0.16, 1, 0.3, 1);
+  --gutter: clamp(16px, 4vw, 56px);
+  color-scheme: dark;
+}
+.c-push { --c: var(--push); } .c-pull { --c: var(--pull); } .c-legs { --c: var(--legs); } .c-core { --c: var(--core); } .c-cardio { --c: var(--cardio); }
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--background); scrollbar-color: var(--outlineStrong) var(--background); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--text); font-family: var(--font-ui); font-size: 17px; line-height: 1.55; caret-color: var(--text); -webkit-font-smoothing: antialiased; }
+::selection { background: color-mix(in srgb, var(--push) 38%, transparent); color: var(--text); }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--background); }
+::-webkit-scrollbar-thumb { background: var(--outline); border-radius: var(--r-full); border: 3px solid var(--background); }
+::-webkit-scrollbar-thumb:hover { background: var(--outlineStrong); }
+:focus-visible { outline: var(--b-strong) solid var(--text); outline-offset: 3px; border-radius: var(--r-xs); }
+a { color: var(--text); text-decoration-thickness: 1px; text-underline-offset: 0.22em; text-decoration-color: var(--outlineStrong); }
+a:hover { text-decoration-color: var(--text); }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+p { text-wrap: pretty; margin: 0; }
+.ms { font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; white-space: nowrap; letter-spacing: normal; text-transform: none; word-wrap: normal; direction: ltr; font-feature-settings: 'liga'; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; flex: none; overflow: hidden; width: 1em; }
+.ms.fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+.num { font-family: var(--font-display); font-stretch: 75%; font-weight: 700; font-variant-numeric: tabular-nums; }
+code { font-family: var(--mono); font-size: 12px; color: var(--text); }
+
+/* ===== Doc shell (Read mode) ===== */
+.doc { max-width: 1400px; margin: 0 auto; padding: 0 var(--gutter) var(--sp-6xl); }
+.doc-top { padding: var(--sp-6xl) 0 var(--sp-4xl); display: grid; gap: var(--sp-xl); max-width: 72ch; }
+.doc-top .wm { font-family: var(--font-display); font-stretch: 75%; font-weight: 800; font-size: 22px; color: var(--textSecondary); text-decoration: none; display: inline-flex; gap: 8px; align-items: center; min-height: 48px; }
+.doc-top h1 { font-family: var(--font-display); font-stretch: 75%; font-weight: 700; font-size: clamp(48px, 7vw, 88px); line-height: 0.95; letter-spacing: -0.02em; }
+.doc-top .lead { font-size: 19px; color: var(--textSecondary); max-width: 62ch; }
+.doc-top .lead b { color: var(--text); font-weight: 600; }
+.doc-toc { display: flex; flex-wrap: wrap; gap: var(--sp-xs) var(--sp-xs); list-style: none; margin: 0; padding: 0; }
+.doc-toc a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--sp-md); border-radius: var(--r-sm); background: var(--surface); text-decoration: none; font-size: 15px; font-weight: 500; }
+.doc-toc a:hover { background: var(--surfaceRaised); }
+.rules { display: grid; gap: var(--sp-md); margin: var(--sp-sm) 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--textSecondary); }
+.rules li { display: grid; grid-template-columns: 22px 1fr; gap: var(--sp-sm); }
+.rules .ms { font-size: 20px; color: var(--text); }
+.rules b { color: var(--text); font-weight: 600; }
+
+section.pg { border-top: 1px solid var(--outline); padding: var(--sp-6xl) 0; scroll-margin-top: 0; }
+.pg-h { display: grid; gap: var(--sp-sm); max-width: 72ch; margin-bottom: var(--sp-3xl); }
+.pg-h h2 { font-family: var(--font-display); font-weight: 700; font-size: clamp(32px, 4vw, 44px); line-height: 1.05; letter-spacing: -0.015em; }
+.pg-h .why { color: var(--textSecondary); font-size: 16px; }
+.pg-h .path { font-family: var(--mono); font-size: 13px; color: var(--textTertiary); }
+.frames { display: grid; gap: var(--sp-4xl); }
+.lower { display: flex; flex-wrap: wrap; gap: var(--sp-3xl) var(--sp-4xl); align-items: flex-start; }
+figure.fr { margin: 0; display: grid; gap: var(--sp-sm); min-width: 0; }
+figure.fr.wide { width: 100%; }
+figure.fr figcaption { font-size: 13px; color: var(--textTertiary); display: flex; gap: var(--sp-sm); align-items: center; }
+figure.fr figcaption b { color: var(--textSecondary); font-weight: 600; }
+.scaler { position: relative; overflow: hidden; }
+.device { transform: scale(var(--k, 1)); transform-origin: 0 0; position: absolute; top: 0; left: 0; }
+.device.desk { width: 1280px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--outline), 0 24px 48px -24px #000000b3; }
+.device.desk .chrome { height: 40px; background: #08101C; display: flex; align-items: center; gap: 8px; padding: 7px 14px; }
+.device.desk .chrome i { width: 12px; height: 12px; border-radius: 6px; background: var(--outline); }
+.device.desk .chrome .url { margin-left: 16px; height: 26px; flex: 0 1 520px; border-radius: 6px; background: var(--surface); color: var(--textSecondary); font-size: 13px; display: flex; align-items: center; padding: 0 12px; gap: 6px; }
+.device.desk .chrome .url .ms { font-size: 14px; }
+.device.desk .vp { width: 1280px; height: 760px; }
+.device.mob { width: 390px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px var(--outline), 0 0 0 9px #03070d, 0 0 0 10px var(--outline), 0 24px 48px -24px #000000b3; margin: 10px; }
+.device.mob .vp { width: 390px; height: 780px; }
+.vp { overflow: auto; background: var(--background); container: site / inline-size; position: relative; scrollbar-width: thin; }
+
+.legend { margin: 0; display: grid; gap: 12px; font-size: 13px; flex: 1 1 320px; max-width: 560px; }
+.legend > div { display: grid; grid-template-columns: 72px 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid var(--outline); }
+.legend dt { color: var(--textTertiary); font-weight: 500; }
+.legend dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--textSecondary); }
+.legend dd span { display: inline-flex; align-items: center; gap: 6px; }
+.legend .sw { width: 14px; height: 14px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); background: var(--x); }
+.doc-end { border-top: 1px solid var(--outline); padding-top: var(--sp-2xl); color: var(--textTertiary); font-size: 14px; }
+
+/* ===== The site (inside each viewport). Container queries, so the same markup is the real page later. ===== */
+.site { min-height: 100%; display: flex; flex-direction: column; font-size: 17px; line-height: 1.6; letter-spacing: 0.005em; }
+.site .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+@container site (min-width: 760px) { .site .wrap { padding: 0 48px; } }
+.s-top { display: flex; align-items: center; justify-content: space-between; min-height: 72px; border-bottom: 1px solid var(--outline); }
+.s-top .wrap { display: flex; align-items: center; justify-content: space-between; }
+.wordmark { font-family: var(--font-display); font-stretch: 75%; font-weight: 800; font-size: 24px; letter-spacing: -0.01em; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+.ticks { display: inline-grid; grid-template-columns: repeat(5, 5px); gap: 2px; }
+.ticks i { height: 18px; border-radius: 1px; background: var(--c); }
+.s-top nav { display: flex; gap: 4px; }
+.s-top nav a { text-decoration: none; color: var(--textSecondary); font-size: 15px; font-weight: 500; min-height: 48px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-sm); }
+.s-top nav a:hover { color: var(--text); }
+.s-top nav .opt { display: none; }
+@container site (min-width: 600px) { .s-top nav .opt { display: inline-flex; } }
+.s-main { flex: 1; padding: 40px 0 72px; }
+@container site (min-width: 760px) { .s-main { padding: 64px 0 96px; } }
+.s-foot { border-top: 1px solid var(--outline); padding: 24px 0 32px; font-size: 13px; color: var(--textTertiary); }
+.s-foot ul { list-style: none; margin: 0 0 8px -12px; padding: 0; display: flex; flex-wrap: wrap; }
+.s-foot a { color: var(--textSecondary); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 15px; }
+.s-foot a:hover { color: var(--text); text-decoration: underline; }
+
+.s-h1 { font-family: var(--font-display); font-weight: 700; font-size: 34px; line-height: 1.08; letter-spacing: -0.01em; }
+@container site (min-width: 760px) { .s-h1 { font-size: 48px; } }
+.s-h1:focus { outline: none; }
+.s-lede { font-size: 19px; line-height: 1.55; color: var(--textSecondary); margin-top: 16px; max-width: 56ch; }
+.s-lede b { color: var(--text); font-weight: 600; }
+.meta { font-size: 13px; color: var(--textTertiary); margin-top: 8px; }
+
+/* Reading layout: privacy, terms */
+.read { display: grid; gap: 32px; }
+@container site (min-width: 900px) { .read { grid-template-columns: 220px minmax(0, 68ch); gap: 64px; } }
+.toc-side { display: none; }
+@container site (min-width: 900px) {
+  .toc-side { display: block; position: sticky; top: 32px; align-self: start; }
+  .toc-m { display: none; }
+}
+.toc-side p { font-size: 13px; color: var(--textTertiary); margin-bottom: 8px; }
+.toc-side ol, .toc-m ol { list-style: none; margin: 0; padding: 0; display: grid; }
+.toc-side a, .toc-m a { display: flex; align-items: center; min-height: 36px; font-size: 14px; color: var(--textSecondary); text-decoration: none; padding: 4px 0; line-height: 1.35; }
+.toc-side a:hover, .toc-m a:hover { color: var(--text); }
+.toc-side a.on { color: var(--text); font-weight: 600; }
+.toc-m { border: 1px solid var(--outline); border-radius: var(--r-md); margin-top: 24px; padding: 4px 0; }
+.toc-m summary { list-style: none; cursor: pointer; min-height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-weight: 600; font-size: 16px; }
+.toc-m summary::-webkit-details-marker { display: none; }
+.toc-m[open] summary .ms { transform: rotate(180deg); }
+.toc-m ol { padding: 0 16px 12px; }
+.prose { max-width: 68ch; }
+.prose h2 { font-family: var(--font-display); font-weight: 600; font-size: 24px; line-height: 1.25; margin: 48px 0 12px; scroll-margin-top: 24px; }
+.prose h2 .n { color: var(--textTertiary); font-stretch: 75%; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.prose p + p, .prose ul + p, .prose p + ul, .prose table + p { margin-top: 14px; }
+.prose ul { padding-left: 20px; margin: 0; display: grid; gap: 6px; }
+.prose li::marker { color: var(--textTertiary); }
+.prose p, .prose li { color: color-mix(in srgb, var(--text) 88%, var(--textSecondary)); }
+.prose b { color: var(--text); font-weight: 600; }
+.summary { background: var(--surface); border-radius: var(--r-md); padding: 20px 24px; margin-top: 32px; }
+.summary h2 { margin: 0 0 8px; font-size: 20px; }
+.ph-banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--warning) 14%, var(--surface)); font-size: 15px; line-height: 1.45; margin-bottom: 32px; max-width: 68ch; }
+.ph-banner .ms { color: var(--warning); font-size: 20px; margin-top: 1px; }
+.ph-banner b { font-weight: 600; }
+.callout { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: var(--r-sm); background: var(--surfaceRaised); font-size: 16px; line-height: 1.5; margin-top: 16px; }
+.callout .ms { font-size: 22px; }
+.callout b { font-weight: 600; }
+.proc { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 12px; }
+.proc th, .proc td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--outline); vertical-align: top; line-height: 1.4; }
+.proc th { font-size: 13px; color: var(--textTertiary); font-weight: 500; }
+.proc td:first-child { color: var(--textSecondary); white-space: nowrap; }
+
+/* Controls */
+.btn { appearance: none; border: 0; font: 600 16px/20px var(--font-ui); height: var(--sz-buttonSecondary); padding: 0 20px; border-radius: var(--r-md); display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--text); background: transparent; cursor: pointer; white-space: nowrap; text-decoration: none; transition: filter var(--m-fast) var(--ease-easeOut), box-shadow var(--m-fast) var(--ease-easeOut); }
+.btn:active { transform: scale(0.98); }
+.btn.filled { background: var(--text); color: var(--background); height: var(--sz-buttonPrimary); }
+.btn.filled:hover { filter: brightness(0.92); }
+.btn.danger { background: color-mix(in srgb, var(--error) 16%, var(--surface)); color: var(--error); height: var(--sz-buttonPrimary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, transparent); }
+.btn.danger:hover { box-shadow: inset 0 0 0 1px var(--error); }
+.btn.outlined { box-shadow: inset 0 0 0 1px var(--outlineStrong); }
+.btn.outlined:hover { box-shadow: inset 0 0 0 1px var(--text); }
+.btn.textb { padding: 0 12px; color: var(--textSecondary); }
+.btn.textb:hover { color: var(--text); }
+.btn.full { width: 100%; }
+.btn .ms { font-size: 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; align-items: center; }
+.form { display: grid; gap: 16px; }
+.field { display: grid; gap: 6px; }
+.field > span, .field label { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--textSecondary); }
+.input { width: 100%; height: 56px; border: 0; border-radius: var(--r-sm); background: var(--surfaceRaised); box-shadow: inset 0 0 0 1px var(--outlineStrong); color: var(--text); font: 400 17px/24px var(--font-ui); padding: 0 16px; caret-color: var(--text); }
+textarea.input { height: 140px; padding: 14px 16px; resize: vertical; }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--textSecondary) 50%), linear-gradient(135deg, var(--textSecondary) 50%, transparent 50%); background-position: calc(100% - 22px) 26px, calc(100% - 16px) 26px; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 44px; }
+.input::placeholder { color: var(--textTertiary); opacity: 1; }
+.input:hover { box-shadow: inset 0 0 0 1px var(--textSecondary); }
+.input:focus { outline: none; box-shadow: inset 0 0 0 var(--b-strong) var(--text); }
+.input[aria-invalid="true"] { box-shadow: inset 0 0 0 var(--b-strong) var(--error); }
+.help { font-size: 13px; line-height: 18px; color: var(--textTertiary); display: flex; gap: 6px; align-items: flex-start; }
+.help.err { color: var(--error); }
+.help .ms { font-size: 18px; }
+.help[hidden] { display: none; }
+.check { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; font-size: 15px; line-height: 21px; color: var(--textSecondary); cursor: pointer; padding: 12px 0; }
+.check input { appearance: none; margin: 0; width: 24px; height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 2px var(--outlineStrong); background: var(--surfaceRaised); display: grid; place-items: center; cursor: pointer; }
+.check input::after { content: ""; width: 12px; height: 7px; border-left: 2.5px solid var(--background); border-bottom: 2.5px solid var(--background); transform: translateY(-2px) rotate(-45deg); opacity: 0; }
+.check input:checked { background: var(--text); box-shadow: none; }
+.check input:checked::after { opacity: 1; }
+.check input:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.turnstile { height: 65px; max-width: 300px; border-radius: var(--r-xs); background: var(--surfaceRaised); outline: 1px dashed var(--outlineStrong); outline-offset: -1px; display: flex; align-items: center; gap: 12px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--textSecondary); }
+.turnstile .box { width: 24px; height: 24px; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--pull); display: grid; place-items: center; color: var(--pull); flex: none; }
+.turnstile .box .ms { font-size: 18px; }
+.panel { background: var(--surface); border-radius: var(--r-md); padding: 24px; }
+.panel h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; line-height: 28px; margin-bottom: 8px; }
+.two { display: grid; gap: 40px; margin-top: 32px; }
+@container site (min-width: 760px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; } }
+.list { list-style: none; margin: 0; padding: 0; display: grid; }
+.list li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--outline); font-size: 16px; line-height: 1.45; }
+.list li:first-child { border-top: 0; }
+.list li .ms { color: var(--textSecondary); font-size: 22px; }
+.list li span.d { display: block; font-size: 14px; color: var(--textSecondary); }
+.timeline { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; }
+.timeline li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; position: relative; padding-bottom: 20px; }
+.timeline li::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--outline); }
+.timeline li:last-child::before { display: none; }
+.timeline .dot { width: 32px; height: 32px; border-radius: var(--r-full); box-shadow: inset 0 0 0 2px var(--outlineStrong); display: grid; place-items: center; font-family: var(--font-display); font-stretch: 75%; font-weight: 700; font-size: 16px; color: var(--textSecondary); }
+.timeline b { display: block; font-weight: 600; font-size: 16px; line-height: 32px; }
+.timeline span.d { font-size: 15px; color: var(--textSecondary); line-height: 1.45; display: block; }
+.mailcard { display: flex; gap: 16px; align-items: center; padding: 20px 24px; border-radius: var(--r-md); background: var(--surfaceRaised); text-decoration: none; margin-top: 8px; }
+.mailcard .ms { font-size: 28px; }
+.mailcard b { display: block; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.mailcard small { font-size: 14px; color: var(--textSecondary); }
+.mailcard:hover { box-shadow: inset 0 0 0 1px var(--outlineStrong); }
+
+/* Result pages: confirmed, unsubscribe, 404, sent states */
+.result { max-width: 600px; }
+.result .icon { width: 56px; height: 56px; border-radius: var(--r-full); display: grid; place-items: center; background: var(--surfaceRaised); margin-bottom: 24px; }
+.result .icon .ms { font-size: 30px; }
+.status-line { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surfaceRaised); font-size: 15px; }
+.status-line .ms { font-size: 20px; }
+
+.mini-pass { background: var(--surface); border-radius: var(--r-lg); overflow: hidden; max-width: 420px; box-shadow: 0 24px 48px -24px #000000b3; position: relative; }
+.mini-pass .hd { padding: 28px 24px 16px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 4px 16px; position: relative; }
+.mini-pass .slot { position: absolute; top: 12px; left: 50%; width: 56px; height: 9px; margin-left: -28px; border-radius: var(--r-full); background: var(--background); box-shadow: inset 0 2px 3px #00000099; }
+.mini-pass .org { font-family: var(--font-display); font-stretch: 75%; font-weight: 800; font-size: 17px; color: var(--textSecondary); }
+.mini-pass .ttl { font-family: var(--font-display); font-weight: 700; font-size: 22px; line-height: 1.1; }
+.mini-pass .no { grid-row: 1 / span 2; grid-column: 2; font-size: 30px; line-height: 1; text-align: right; }
+.mini-pass .no small { display: block; font-family: var(--font-ui); font-stretch: 100%; font-size: 12px; font-weight: 400; color: var(--textTertiary); margin-bottom: 2px; }
+.mini-pass .stripes { display: grid; grid-template-columns: repeat(5, 1fr); height: 56px; }
+.mini-pass .stripes span { background: var(--c); display: grid; place-items: center; color: var(--background); }
+.mini-pass .stripes svg { width: 34px; height: 34px; }
+.mini-pass .bd { padding: 20px 24px 24px; display: grid; gap: 4px; }
+.mini-pass .bd .who { font-family: var(--font-display); font-weight: 700; font-size: 28px; line-height: 1.1; }
+.mini-pass .bd .em { font-size: 15px; color: var(--textSecondary); }
+.stamp { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; height: 32px; padding: 0 12px; border-radius: var(--r-xs); box-shadow: inset 0 0 0 2px var(--pull); color: var(--pull); font-weight: 700; font-size: 14px; width: max-content; }
+.stamp .ms { font-size: 18px; }
+.confirm-grid { display: grid; gap: 40px; }
+@container site (min-width: 860px) { .confirm-grid { grid-template-columns: minmax(0, 1fr) 420px; gap: 64px; align-items: center; } }
+
+.switch-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 16px 0; border-top: 1px solid var(--outline); cursor: pointer; }
+.switch-row:first-of-type { border-top: 0; }
+.switch-row b { display: block; font-weight: 600; font-size: 16px; }
+.switch-row small { display: block; font-size: 14px; color: var(--textSecondary); line-height: 1.4; }
+.switch { appearance: none; margin: 0; width: 52px; height: 32px; border-radius: 16px; background: var(--surfaceRaised); box-shadow: inset 0 0 0 2px var(--outlineStrong); position: relative; cursor: pointer; transition: background var(--m-base) var(--ease-easeOut); }
+.switch::after { content: ""; position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; border-radius: 10px; background: var(--textSecondary); transition: transform var(--m-base) var(--ease-easeOut), background var(--m-base) var(--ease-easeOut); }
+.switch:checked { background: var(--text); box-shadow: none; }
+.switch:checked::after { transform: translateX(20px); background: var(--background); }
+.switch:disabled { opacity: .55; cursor: not-allowed; }
+.switch:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+.nf { display: grid; gap: 24px; justify-items: start; }
+.nf .big { display: flex; align-items: flex-end; gap: 8px; }
+.nf .big .num { font-size: 132px; line-height: 0.85; letter-spacing: -0.03em; color: var(--textTertiary); }
+@container site (min-width: 760px) { .nf .big .num { font-size: 200px; } }
+.nf .big svg { width: 96px; height: 96px; color: var(--cardio); margin-bottom: 4px; }
+@container site (min-width: 760px) { .nf .big svg { width: 140px; height: 140px; } }
+.nf .track { width: 100%; max-width: 640px; height: 4px; border-radius: var(--r-xs); display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.nf .track i { background: var(--c); border-radius: var(--r-xs); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<!-- pictograms:start -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="pg-push" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8H42"/><path d="M9 5V11M39 5V11"/><path d="M14 12V17L18 21"/><path d="M34 12V17L30 21"/><circle fill="currentColor" stroke="none" cx="24" cy="15" r="4.5"/><path d="M24 24V33"/><path d="M21 37L17 41V43M27 37L31 41V43"/></g></symbol><symbol id="pg-pull" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle fill="currentColor" stroke="none" cx="14" cy="12" r="4.5"/><path d="M21 17L33 29"/><path d="M36 33V43"/><path d="M21 22V30"/><path d="M10 35H29"/><path d="M13 31V39M26 31V39"/></g></symbol><symbol id="pg-legs" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15H39"/><path d="M9 10V20M39 10V20"/><circle fill="currentColor" stroke="none" cx="28" cy="8" r="4.5"/><path d="M25 19L17 27"/><path d="M19 31H31"/><path d="M33 33V43"/></g></symbol><symbol id="pg-core" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle fill="currentColor" stroke="none" cx="7" cy="22" r="4.5"/><path d="M14 24H28"/><path d="M32 24H41"/><path d="M15 28V35"/><path d="M15 39H24"/><path d="M44 28V38"/></g></symbol><symbol id="pg-cardio" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle fill="currentColor" stroke="none" cx="32" cy="8" r="4.5"/><path d="M29 15L21 23"/><path d="M22 27L29 34V43"/><path d="M18 27L12 33H5"/><path d="M28 18H35L39 14"/><path d="M24 17L17 10"/></g></symbol></defs></svg>
+<!-- pictograms:end -->
+
+<main class="doc">
+  <header class="doc-top">
+    <a class="wm" href="web-landing.html"><span class="ticks" aria-hidden="true"><i class="c-push"></i><i class="c-pull"></i><i class="c-legs"></i><i class="c-core"></i><i class="c-cardio"></i></span>YeahBuddy · back to home page</a>
+    <h1>Web pages</h1>
+    <p class="lead">The seven pages behind the home page, each at <b>desktop (1280)</b> and <b>mobile (390)</b> width, with the tokens it uses. Same Munich ’72 world, set in <b>Read mode</b>: one calm column, generous measure, no motion.</p>
+    <ul class="rules">
+      <li><span class="ms" aria-hidden="true">check</span><span><b>Orange stays on the home page.</b> It marks the one primary action there (Reserve). Here the main button is <code>text</code>-filled; destructive is <code>error</code> at 16% over <code>surface</code>.</span></li>
+      <li><span class="ms" aria-hidden="true">check</span><span><b>Split colours are identity, not status.</b> They appear as the wordmark ticks, the pass band and the 404 track, always beside a pictogram or a word.</span></li>
+      <li><span class="ms" aria-hidden="true">check</span><span><b>Each preview is live.</b> Scroll inside it; forms submit to their next state. The markup uses container queries, so it moves to the real site unchanged.</span></li>
+    </ul>
+    <nav aria-label="Pages in this doc"><ul class="doc-toc">
+      <li><a href="#privacy">Privacy policy</a></li><li><a href="#terms">Terms</a></li><li><a href="#support">Support</a></li><li><a href="#delete">Delete account</a></li><li><a href="#confirmed">Waitlist confirmed</a></li><li><a href="#unsubscribe">Unsubscribe</a></li><li><a href="#notfound">404</a></li>
+    </ul></nav>
+  </header>
+
+  <!-- ============ Privacy ============ -->
+  <section class="pg" id="privacy" aria-labelledby="h-privacy">
+    <div class="pg-h"><span class="path">/privacy</span><h2 id="h-privacy">Privacy policy</h2><p class="why">Long-form reading layout: a sticky contents list on desktop, a collapsible “On this page” on mobile, 68-character measure, numbered sections because people cite them. The text is a draft from the PRD and is marked as a placeholder until a lawyer reviews it.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/privacy</span></div><div class="vp" data-tpl="privacy" tabindex="0" role="region" aria-label="Privacy policy, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> 390</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="privacy" tabindex="0" role="region" aria-label="Privacy policy, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#0D1726"></span><code>background</code></span><span><span class="sw" style="--x:#14213A"></span><code>surface</code></span><span><span class="sw" style="--x:#EEF2F7"></span><code>text</code></span><span><span class="sw" style="--x:#AEBBCC"></span><code>textSecondary</code></span><span><span class="sw" style="--x:#8495AD"></span><code>textTertiary</code></span><span><span class="sw" style="--x:#2C3F5E"></span><code>outline</code></span><span><span class="sw" style="--x:#F5B83D"></span><code>warning</code> (placeholder banner, 14%)</span></dd></div>
+          <div><dt>Type</dt><dd><span><code>headlineL</code> 34 → 48 page title</span><span><code>titleL</code> 24 section</span><span><code>bodyL</code> 17 / 1.6</span><span><code>labelM</code> 13 meta</span></dd></div>
+          <div><dt>Space</dt><dd><span><code>6xl 64</code> column gap</span><span><code>5xl 48</code> above sections</span><span><code>md 12</code> below</span><span><code>xl 20</code> mobile margin</span></dd></div>
+          <div><dt>Radius</dt><dd><span><code>sm 8</code> banner</span><span><code>md 12</code> summary, contents</span></dd></div>
+          <div><dt>Measure</dt><dd><span>68ch max; contents column 220</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Terms ============ -->
+  <section class="pg" id="terms" aria-labelledby="h-terms">
+    <div class="pg-h"><span class="path">/terms</span><h2 id="h-terms">Terms</h2><p class="why">Same reading layout as Privacy. Two things are pulled out of the legal text because people must not miss them: training support is not medical advice, and subscriptions are billed and cancelled through the store.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/terms</span></div><div class="vp" data-tpl="terms" tabindex="0" role="region" aria-label="Terms, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> 390</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="terms" tabindex="0" role="region" aria-label="Terms, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#0D1726"></span><code>background</code></span><span><span class="sw" style="--x:#1C2C47"></span><code>surfaceRaised</code> (callout)</span><span><span class="sw" style="--x:#EEF2F7"></span><code>text</code></span><span><span class="sw" style="--x:#AEBBCC"></span><code>textSecondary</code></span><span><span class="sw" style="--x:#F5B83D"></span><code>warning</code></span></dd></div>
+          <div><dt>Type</dt><dd><span><code>headlineL</code></span><span><code>titleL</code></span><span><code>bodyL</code></span><span><code>labelM</code></span></dd></div>
+          <div><dt>Space</dt><dd><span><code>lg 16</code> callout padding</span><span><code>5xl 48</code> above sections</span></dd></div>
+          <div><dt>Radius</dt><dd><span><code>sm 8</code> callout</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Support ============ -->
+  <section class="pg" id="support" aria-labelledby="h-support">
+    <div class="pg-h"><span class="path">/support</span><h2 id="h-support">Support and contact</h2><p class="why">Email first (one tap on a phone), then the four answers people need most, then a form for those without a mail app. The form posts with a Turnstile token; the sent state confirms where the reply will go.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/support</span></div><div class="vp" data-tpl="support" tabindex="0" role="region" aria-label="Support, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> 390</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="support" tabindex="0" role="region" aria-label="Support, mobile preview"></div></div></div></figure>
+        <figure class="fr"><figcaption><b>Mobile</b> message sent</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="support-sent" tabindex="0" role="region" aria-label="Support message sent, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#14213A"></span><code>surface</code> (form panel)</span><span><span class="sw" style="--x:#1C2C47"></span><code>surfaceRaised</code> (inputs, mail card)</span><span><span class="sw" style="--x:#5A6F8F"></span><code>outlineStrong</code> (input edge)</span><span><span class="sw" style="--x:#EEF2F7"></span><code>text</code> (filled button, focus)</span><span><span class="sw" style="--x:#FF7A7A"></span><code>error</code></span><span><span class="sw" style="--x:#56C493"></span><code>split.pull</code> (Turnstile tick only)</span></dd></div>
+          <div><dt>Type</dt><dd><span><code>headlineL</code></span><span><code>titleL</code> panel</span><span><code>labelM</code> field labels</span><span><code>labelL</code> buttons</span><span><code>caption</code> help</span></dd></div>
+          <div><dt>Space</dt><dd><span><code>2xl 24</code> panel padding</span><span><code>lg 16</code> between fields</span><span><code>5xl 48</code> columns</span></dd></div>
+          <div><dt>Size</dt><dd><span><code>buttonPrimary 56</code></span><span>input 56</span><span><code>touchMin 48</code></span></dd></div>
+          <div><dt>Radius</dt><dd><span><code>sm 8</code> inputs</span><span><code>md 12</code> panel, buttons</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Delete account ============ -->
+  <section class="pg" id="delete" aria-labelledby="h-delete">
+    <div class="pg-h"><span class="path">/delete-account</span><h2 id="h-delete">Delete account request</h2><p class="why">Required by Google Play for people who can no longer open the app. It says exactly what is deleted, when (within 30 days) and what we can’t do for them (cancel a store subscription). Nothing happens until the email link is clicked, so a typo or a stranger can’t delete an account.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800 · request form</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/delete-account</span></div><div class="vp" data-tpl="delete" tabindex="0" role="region" aria-label="Delete account, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> request form</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="delete" tabindex="0" role="region" aria-label="Delete account form, mobile preview"></div></div></div></figure>
+        <figure class="fr"><figcaption><b>Mobile</b> check your inbox</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="delete-sent" tabindex="0" role="region" aria-label="Delete account email sent, mobile preview"></div></div></div></figure>
+        <figure class="fr"><figcaption><b>Mobile</b> confirmed (after the email link)</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="delete-done" tabindex="0" role="region" aria-label="Deletion scheduled, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#FF7A7A"></span><code>error</code> (destructive button text, edge 45%, fill 16%)</span><span><span class="sw" style="--x:#14213A"></span><code>surface</code></span><span><span class="sw" style="--x:#1C2C47"></span><code>surfaceRaised</code></span><span><span class="sw" style="--x:#5A6F8F"></span><code>outlineStrong</code> (timeline dots)</span><span><span class="sw" style="--x:#EEF2F7"></span><code>text</code></span></dd></div>
+          <div><dt>Type</dt><dd><span><code>headlineL</code></span><span><code>titleL</code></span><span><code>titleM</code> list rows</span><span><code>numeralL</code> condensed digits in the timeline</span></dd></div>
+          <div><dt>Space</dt><dd><span><code>lg 16</code></span><span><code>xl 20</code></span><span><code>2xl 24</code></span><span><code>5xl 48</code></span></dd></div>
+          <div><dt>Radius</dt><dd><span><code>sm 8</code></span><span><code>md 12</code></span><span><code>full</code> timeline dots</span></dd></div>
+          <div><dt>States</dt><dd><span>form · invalid email · check your inbox · scheduled (dated) · completed (email only)</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Waitlist confirmed ============ -->
+  <section class="pg" id="confirmed" aria-labelledby="h-confirmed">
+    <div class="pg-h"><span class="path">/confirmed?token=…</span><h2 id="h-confirmed">Waitlist confirmed</h2><p class="why">Where the double opt-in link lands. The pass from the home page comes back, now stamped Confirmed with its member number. If the link is old, the same page offers a fresh one instead of a dead end.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/confirmed</span></div><div class="vp" data-tpl="confirmed" tabindex="0" role="region" aria-label="Waitlist confirmed, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> 390</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="confirmed" tabindex="0" role="region" aria-label="Waitlist confirmed, mobile preview"></div></div></div></figure>
+        <figure class="fr"><figcaption><b>Mobile</b> link expired</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="confirmed-expired" tabindex="0" role="region" aria-label="Confirmation link expired, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#6CBBF2"></span><code>split.push</code></span><span><span class="sw" style="--x:#56C493"></span><code>split.pull</code> (+ Confirmed stamp, with icon and word)</span><span><span class="sw" style="--x:#CCD66A"></span><code>split.legs</code></span><span><span class="sw" style="--x:#B9C5D3"></span><code>split.core</code></span><span><span class="sw" style="--x:#A99CF2"></span><code>split.cardio</code></span><span><span class="sw" style="--x:#0D1726"></span><code>background</code> (pictograms on band)</span></dd></div>
+          <div><dt>Type</dt><dd><span><code>headlineL</code></span><span><code>numeralL</code> member number</span><span><code>titleL</code> pass name</span><span><code>bodyL</code></span></dd></div>
+          <div><dt>Size</dt><dd><span>band 56</span><span>pictogram 34 on band</span><span>pass max 420</span></dd></div>
+          <div><dt>Radius</dt><dd><span><code>lg 20</code> pass</span><span><code>xs 4</code> stamp</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Unsubscribe ============ -->
+  <section class="pg" id="unsubscribe" aria-labelledby="h-unsubscribe">
+    <div class="pg-h"><span class="path">/unsubscribe?token=…</span><h2 id="h-unsubscribe">Email unsubscribe</h2><p class="why">One click in any marketing email unsubscribes immediately; this page only reports it and offers finer choices. Service emails (account, billing, deletion) can’t be switched off, and the page says why.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/unsubscribe</span></div><div class="vp" data-tpl="unsub" tabindex="0" role="region" aria-label="Unsubscribe, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> 390</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="unsub" tabindex="0" role="region" aria-label="Unsubscribe, mobile preview"></div></div></div></figure>
+        <figure class="fr"><figcaption><b>Mobile</b> preferences saved</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="unsub-saved" tabindex="0" role="region" aria-label="Preferences saved, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#14213A"></span><code>surface</code> panel</span><span><span class="sw" style="--x:#EEF2F7"></span><code>text</code> switch on</span><span><span class="sw" style="--x:#1C2C47"></span><code>surfaceRaised</code> switch off</span><span><span class="sw" style="--x:#5A6F8F"></span><code>outlineStrong</code></span></dd></div>
+          <div><dt>Type</dt><dd><span><code>headlineL</code></span><span><code>titleM</code> option</span><span><code>bodyM</code> description</span></dd></div>
+          <div><dt>Size</dt><dd><span>switch 52 × 32, row ≥ 64</span><span><code>buttonPrimary 56</code></span></dd></div>
+          <div><dt>Radius</dt><dd><span><code>md 12</code> panel</span><span><code>full</code> switch</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 404 ============ -->
+  <section class="pg" id="notfound" aria-labelledby="h-notfound">
+    <div class="pg-h"><span class="path">/anything-else</span><h2 id="h-notfound">404</h2><p class="why">The one page allowed a joke: the cardio runner has left the frame. Condensed Archivo numerals, the five-split track underneath, and two ways out.</p></div>
+    <div class="frames">
+      <figure class="fr wide"><figcaption><b>Desktop</b> 1280 × 800</figcaption><div class="scaler" data-w="1280" data-h="800"><div class="device desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span class="url"><span class="ms">lock</span>yeahbuddy.example/legday-plan</span></div><div class="vp" data-tpl="404" tabindex="0" role="region" aria-label="Not found, desktop preview"></div></div></div></figure>
+      <div class="lower">
+        <figure class="fr"><figcaption><b>Mobile</b> 390</figcaption><div class="scaler" data-w="410" data-h="800"><div class="device mob"><div class="vp" data-tpl="404" tabindex="0" role="region" aria-label="Not found, mobile preview"></div></div></div></figure>
+        <dl class="legend">
+          <div><dt>Colour</dt><dd><span><span class="sw" style="--x:#8495AD"></span><code>textTertiary</code> numerals</span><span><span class="sw" style="--x:#A99CF2"></span><code>split.cardio</code> runner</span><span>all five splits on the track</span></dd></div>
+          <div><dt>Type</dt><dd><span>Archivo 75 width, 132 → 200</span><span><code>headlineL</code></span><span><code>bodyL</code></span></dd></div>
+          <div><dt>Size</dt><dd><span>pictogram 96 → 140</span><span>track 4 (<code>border.splitBand</code>)</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <p class="doc-end">Placeholders to replace before launch: all legal text, the domain <code>yeahbuddy.example</code>, the support address, the product name, Turnstile site key, and the official store badges. Values come from <code>docs/design/tokens.json</code>.</p>
+</main>
+
+<!-- ===================== Templates (one per page/state) ===================== -->
+<template id="t-header">
+  <header class="s-top"><div class="wrap">
+    <a class="wordmark" href="web-landing.html"><span class="ticks" aria-hidden="true"><i class="c-push"></i><i class="c-pull"></i><i class="c-legs"></i><i class="c-core"></i><i class="c-cardio"></i></span>YeahBuddy</a>
+    <nav aria-label="Site"><a class="opt" href="web-landing.html#pricing">Pricing</a><a href="#support">Support</a></nav>
+  </div></header>
+</template>
+<template id="t-footer">
+  <footer class="s-foot"><div class="wrap">
+    <ul><li><a href="#privacy">Privacy</a></li><li><a href="#terms">Terms</a></li><li><a href="#support">Support</a></li><li><a href="#delete">Delete account</a></li></ul>
+    <p>© 2026 YeahBuddy. Training support, not medical advice.</p>
+  </div></footer>
+</template>
+
+<template id="t-privacy">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap read">
+    <nav class="toc-side" aria-label="On this page"><p>On this page</p><ol>
+      <li><a class="on" href="#pp-1">Who we are</a></li><li><a href="#pp-2">What we collect</a></li><li><a href="#pp-3">Health information and the coach</a></li><li><a href="#pp-4">How we use it</a></li><li><a href="#pp-5">Who processes it</a></li><li><a href="#pp-6">How long we keep it</a></li><li><a href="#pp-7">Your rights and choices</a></li><li><a href="#pp-8">Age</a></li><li><a href="#pp-9">Contact</a></li>
+    </ol></nav>
+    <article class="prose">
+      <div class="ph-banner" role="note"><span class="ms" aria-hidden="true">warning</span><span><b>Placeholder text.</b> This draft is written from the product plan and is not legal advice. It must be reviewed by a lawyer before launch.</span></div>
+      <h1 class="s-h1">Privacy policy</h1>
+      <p class="meta">Draft 0.1 · Last updated: [publish date]</p>
+      <details class="toc-m"><summary>On this page <span class="ms" aria-hidden="true">expand_more</span></summary><ol>
+        <li><a href="#pp-1">Who we are</a></li><li><a href="#pp-2">What we collect</a></li><li><a href="#pp-3">Health information and the coach</a></li><li><a href="#pp-4">How we use it</a></li><li><a href="#pp-5">Who processes it</a></li><li><a href="#pp-6">How long we keep it</a></li><li><a href="#pp-7">Your rights and choices</a></li><li><a href="#pp-8">Age</a></li><li><a href="#pp-9">Contact</a></li>
+      </ol></details>
+      <div class="summary"><h2>The short version</h2><ul>
+        <li>We keep what you log and what you tell the coach so it can remember you. You can see, edit or delete every memory.</li>
+        <li>AI providers process your chats with zero data retention: they don’t store them or train on them.</li>
+        <li>Gym photos are read for equipment and not stored by default.</li>
+        <li>Export everything or delete your account at any time. Deletion finishes within 30 days.</li>
+      </ul></div>
+      <h2 id="pp-1"><span class="n">1</span>Who we are</h2>
+      <p>YeahBuddy (working name) is a workout logger with an AI training partner. [Legal entity name, address and registration number.] We are the controller of the personal data described here.</p>
+      <h2 id="pp-2"><span class="n">2</span>What we collect</h2>
+      <ul>
+        <li><b>Account:</b> email address and sign-in method (email, Apple or Google).</li>
+        <li><b>Training:</b> workouts, sets, weights, reps, notes and programs you create.</li>
+        <li><b>Profile:</b> goals, training days, equipment, units, and body stats you choose to add.</li>
+        <li><b>Coach:</b> your chat messages, voice notes turned into text, and the memories the coach saves.</li>
+        <li><b>Purchases:</b> subscription status from the App Store or Google Play. We never see your card.</li>
+        <li><b>Usage:</b> app events and crash reports, with sensitive screens masked.</li>
+      </ul>
+      <h2 id="pp-3"><span class="n">3</span>Health information and the coach</h2>
+      <p>Injuries and pain you mention are health information. We only use them to adjust your training, and only with your separate consent, which you can withdraw in Profile → Privacy. The coach gives training support, not medical advice.</p>
+      <h2 id="pp-4"><span class="n">4</span>How we use it</h2>
+      <p>To run the logger and sync it across your devices, to let the coach suggest sessions, to manage your subscription, to answer support requests, and to improve the app. Marketing emails are sent only if you ticked the separate box, and every one has a one-click unsubscribe.</p>
+      <h2 id="pp-5"><span class="n">5</span>Who processes it for us</h2>
+      <table class="proc"><thead><tr><th scope="col">Purpose</th><th scope="col">Provider</th></tr></thead><tbody>
+        <tr><td>Hosting and database</td><td>Google Cloud, one region [EU region to confirm]</td></tr>
+        <tr><td>Sign-in</td><td>Firebase Authentication</td></tr>
+        <tr><td>Subscriptions</td><td>RevenueCat, Apple App Store, Google Play</td></tr>
+        <tr><td>AI coach</td><td>OpenRouter with zero-data-retention routing</td></tr>
+        <tr><td>Email</td><td>Resend</td></tr>
+        <tr><td>Analytics</td><td>PostHog, EU cloud</td></tr>
+      </tbody></table>
+      <h2 id="pp-6"><span class="n">6</span>How long we keep it</h2>
+      <p>While your account is open. When you delete it, logs, chats and memories are removed within 30 days. Guest data stays on your phone; inactive guest accounts are cleaned up after 30 days. [Retention for backups and legal records to confirm.]</p>
+      <h2 id="pp-7"><span class="n">7</span>Your rights and choices</h2>
+      <p>You can access, export (as a JSON file), correct and delete your data, withdraw consent, and object to processing. Use Profile → Privacy in the app, the <a href="#delete">deletion page</a>, or email us. You can also complain to your data protection authority.</p>
+      <h2 id="pp-8"><span class="n">8</span>Age</h2>
+      <p>You must be 16 or older to use YeahBuddy.</p>
+      <h2 id="pp-9"><span class="n">9</span>Contact</h2>
+      <p>Email <a href="mailto:privacy@yeahbuddy.example">privacy@yeahbuddy.example</a>. [Data protection contact or EU representative, if required.]</p>
+    </article>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-terms">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap read">
+    <nav class="toc-side" aria-label="On this page"><p>On this page</p><ol>
+      <li><a class="on" href="#tt-1">The service</a></li><li><a href="#tt-2">Your account</a></li><li><a href="#tt-3">Subscriptions and trials</a></li><li><a href="#tt-4">AI credits</a></li><li><a href="#tt-5">Not medical advice</a></li><li><a href="#tt-6">Using it fairly</a></li><li><a href="#tt-7">Ending</a></li><li><a href="#tt-8">Contact</a></li>
+    </ol></nav>
+    <article class="prose">
+      <div class="ph-banner" role="note"><span class="ms" aria-hidden="true">warning</span><span><b>Placeholder text.</b> Draft terms written from the product plan. To be replaced by reviewed legal terms before launch.</span></div>
+      <h1 class="s-h1">Terms of use</h1>
+      <p class="meta">Draft 0.1 · Last updated: [publish date]</p>
+      <details class="toc-m"><summary>On this page <span class="ms" aria-hidden="true">expand_more</span></summary><ol>
+        <li><a href="#tt-1">The service</a></li><li><a href="#tt-2">Your account</a></li><li><a href="#tt-3">Subscriptions and trials</a></li><li><a href="#tt-4">AI credits</a></li><li><a href="#tt-5">Not medical advice</a></li><li><a href="#tt-6">Using it fairly</a></li><li><a href="#tt-7">Ending</a></li><li><a href="#tt-8">Contact</a></li>
+      </ol></details>
+      <div class="callout" role="note"><span class="ms" aria-hidden="true">info</span><span><b>Training support, not medical advice.</b> The coach works around injuries you tell it about, but it can’t diagnose or treat anything. For sharp, new or worsening pain, see a doctor or physiotherapist.</span></div>
+      <h2 id="tt-1"><span class="n">1</span>The service</h2>
+      <p>YeahBuddy is a workout logger and exercise library, free to use, with an optional paid AI companion. [Provider legal name.] We may change features, and we’ll tell you in advance about changes that matter.</p>
+      <h2 id="tt-2"><span class="n">2</span>Your account</h2>
+      <p>You must be 16 or older. Keep your sign-in secure; you’re responsible for activity on your account. One account per email address.</p>
+      <h2 id="tt-3"><span class="n">3</span>Subscriptions and trials</h2>
+      <p>The companion is sold as weekly, monthly or yearly plans. <b>The App Store or Google Play bills you</b> and renews automatically until you cancel in your store account. Monthly has a 3-day free trial and yearly a 7-day free trial; each person gets one free trial. Prices vary by country and include tax where it applies. Refunds follow the store’s rules.</p>
+      <h2 id="tt-4"><span class="n">4</span>AI credits</h2>
+      <p>Paid plans include 50 AI credits a day. They reset at midnight in your time zone and don’t roll over. Logging never uses credits.</p>
+      <h2 id="tt-5"><span class="n">5</span>Not medical advice</h2>
+      <p>Everything in the app is general training information. You decide what you lift. Stop if something hurts and get professional advice.</p>
+      <h2 id="tt-6"><span class="n">6</span>Using it fairly</h2>
+      <p>Don’t misuse the coach, try to get around credit limits, or upload photos of other people. [Full acceptable-use terms.]</p>
+      <h2 id="tt-7"><span class="n">7</span>Ending</h2>
+      <p>You can delete your account at any time. Deleting it doesn’t cancel a store subscription; cancel that in the store first.</p>
+      <h2 id="tt-8"><span class="n">8</span>Contact</h2>
+      <p><a href="mailto:support@yeahbuddy.example">support@yeahbuddy.example</a> · [Liability, governing law and dispute terms.]</p>
+    </article>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-support">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap">
+    <h1 class="s-h1" tabindex="-1">Support</h1>
+    <p class="s-lede">Write to us and a person replies by email. If you can, include the email you use in the app.</p>
+    <div class="two">
+      <div>
+        <a class="mailcard" href="mailto:support@yeahbuddy.example"><span class="ms" aria-hidden="true">mail</span><span><b>support@yeahbuddy.example</b><small>Opens your email app</small></span></a>
+        <ul class="list" style="margin-top:24px" aria-label="Common answers">
+          <li><span class="ms" aria-hidden="true">smartphone</span><span>Restore a purchase<span class="d">In the app: Profile → Subscription → Restore purchases.</span></span></li>
+          <li><span class="ms" aria-hidden="true">schedule</span><span>Cancel a subscription<span class="d">In your App Store or Google Play subscription settings. Access lasts to the end of the period.</span></span></li>
+          <li><span class="ms" aria-hidden="true">info</span><span>Out of credits<span class="d">50 a day, reset at midnight your time. Logging still works.</span></span></li>
+          <li><span class="ms" aria-hidden="true">delete</span><span>Delete your account<span class="d"><a href="#delete">Request deletion</a> if you can’t open the app.</span></span></li>
+        </ul>
+      </div>
+      <form class="panel form" data-next="support-sent" novalidate>
+        <h2>Send a message</h2>
+        <div class="field"><label data-for="s-email">Your email</label><input class="input" data-id="s-email" type="email" autocomplete="email" required data-desc="s-email-err" placeholder="you@example.com"><p class="help err" data-id="s-email-err" hidden><span class="ms" aria-hidden="true">error</span><span>Enter an email like you@example.com so we can reply.</span></p></div>
+        <div class="field"><label data-for="s-topic">Topic</label><select class="input" data-id="s-topic"><option>Account and sign-in</option><option>Subscription and billing</option><option>The AI coach</option><option>Logging and sync</option><option>Privacy and my data</option><option>Something else</option></select></div>
+        <div class="field"><label data-for="s-msg">Message</label><textarea class="input" data-id="s-msg" placeholder="What happened, and on which phone?"></textarea></div>
+        <div class="turnstile" role="note" aria-label="Spam check placeholder"><span class="box"><span class="ms" aria-hidden="true">check</span></span><span>Spam check (Cloudflare Turnstile) placeholder</span></div>
+        <button class="btn filled full" type="submit">Send message</button>
+      </form>
+    </div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-support-sent">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">mark_email_read</span></div>
+    <h1 class="s-h1" tabindex="-1">Message sent.</h1>
+    <p class="s-lede">We’ll reply to <b data-fill="email">alex@example.com</b>. A copy of your message is on its way there now.</p>
+    <div class="actions"><a class="btn outlined" href="web-landing.html"><span class="ms" aria-hidden="true">home</span>Back to home</a><a class="btn textb" href="#" data-goto="support">Send another</a></div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-delete">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap">
+    <h1 class="s-h1" tabindex="-1">Delete your account</h1>
+    <p class="s-lede">Use this page if you can’t open the app. If you can, it’s quicker there: <b>Profile → Privacy → Delete account</b>.</p>
+    <div class="two">
+      <form class="form" data-next="delete-sent" novalidate>
+        <div class="field"><label data-for="d-email">Email of the account to delete</label><input class="input" data-id="d-email" type="email" autocomplete="email" required data-desc="d-email-help" placeholder="you@example.com"><p class="help" data-id="d-email-help"><span class="ms" aria-hidden="true">info</span><span>We’ll send a link to this address. Nothing is deleted until you click it.</span></p><p class="help err" hidden><span class="ms" aria-hidden="true">error</span><span>Enter the email you signed up with, like you@example.com.</span></p></div>
+        <div class="turnstile" role="note" aria-label="Spam check placeholder"><span class="box"><span class="ms" aria-hidden="true">check</span></span><span>Spam check (Cloudflare Turnstile) placeholder</span></div>
+        <button class="btn danger full" type="submit"><span class="ms" aria-hidden="true">delete</span>Email me a deletion link</button>
+        <p class="help">Signed up with Apple’s Hide My Email? Use the relay address Apple created; we’ll find it.</p>
+      </form>
+      <div class="panel">
+        <h2>What gets deleted</h2>
+        <ul class="list">
+          <li><span class="ms" aria-hidden="true">check</span><span>Your account and sign-in</span></li>
+          <li><span class="ms" aria-hidden="true">check</span><span>Every workout, set and program you logged</span></li>
+          <li><span class="ms" aria-hidden="true">check</span><span>Chats with the coach and every memory it saved</span></li>
+          <li><span class="ms" aria-hidden="true">check</span><span>Body stats, settings and email preferences</span></li>
+        </ul>
+        <h2 style="margin-top:24px">When</h2>
+        <ol class="timeline">
+          <li><span class="dot">1</span><span><b>You click the email link</b><span class="d">You’re signed out everywhere and the account is closed.</span></span></li>
+          <li><span class="dot">2</span><span><b>Within 30 days</b><span class="d">Everything above is removed from our systems. We email you when it’s done.</span></span></li>
+        </ol>
+        <div class="callout" role="note"><span class="ms" aria-hidden="true">warning</span><span><b>This doesn’t cancel a subscription.</b> Cancel it in your App Store or Google Play account, or it keeps renewing. Purchase records are kept by Apple or Google, not by us.</span></div>
+      </div>
+    </div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-delete-sent">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">mark_email_read</span></div>
+    <h1 class="s-h1" tabindex="-1">Check your inbox.</h1>
+    <p class="s-lede">If an account uses <b data-fill="email">alex@example.com</b>, we’ve sent it a link to confirm deletion. <b>Nothing is deleted until you click it.</b></p>
+    <p class="meta" style="margin-top:16px;font-size:15px">Not there after a few minutes? Check spam, or make sure it’s the email you signed up with.</p>
+    <div class="actions"><a class="btn outlined" href="#" data-goto="delete">Send again</a><a class="btn textb" href="#" data-goto="delete">Use a different email</a></div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-delete-done">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">schedule</span></div>
+    <h1 class="s-h1" tabindex="-1">Deletion scheduled.</h1>
+    <p class="s-lede">Your account is closed. Everything is deleted by <b class="num" style="font-size:22px">16 December 2026</b>, and we’ll email you when it’s done.</p>
+    <div class="callout" role="note"><span class="ms" aria-hidden="true">warning</span><span><b>Still subscribed?</b> Cancel in your store account so you’re not charged again.</span></div>
+    <div class="actions"><a class="btn outlined" href="https://apps.apple.com/account/subscriptions">App Store subscriptions<span class="ms" aria-hidden="true">open_in_new</span></a><a class="btn outlined" href="https://play.google.com/store/account/subscriptions">Google Play subscriptions<span class="ms" aria-hidden="true">open_in_new</span></a></div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-confirmed">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap confirm-grid">
+    <div>
+      <h1 class="s-h1" tabindex="-1">You’re confirmed, Alex.</h1>
+      <p class="s-lede">Your founding price is reserved. We’ll email you <b>once, on launch day</b>, with the price and the links to download.</p>
+      <p class="s-lede" style="font-size:17px">Until then there’s nothing to pay and nothing to do.</p>
+      <div class="actions"><a class="btn outlined" href="web-landing.html"><span class="ms" aria-hidden="true">arrow_back</span>Back to home</a><a class="btn textb" href="#unsubscribe">Email preferences</a></div>
+    </div>
+    <div class="mini-pass" role="img" aria-label="Founding member pass number 0127 for Alex, confirmed">
+      <div class="hd"><span class="slot"></span><span class="org">YeahBuddy</span><span class="ttl">Founding member pass</span><span class="no num"><small>Member</small>No. 0127</span></div>
+      <div class="stripes"><span class="c-push"><svg viewBox="0 0 48 48"><use href="#pg-push"/></svg></span><span class="c-pull"><svg viewBox="0 0 48 48"><use href="#pg-pull"/></svg></span><span class="c-legs"><svg viewBox="0 0 48 48"><use href="#pg-legs"/></svg></span><span class="c-core"><svg viewBox="0 0 48 48"><use href="#pg-core"/></svg></span><span class="c-cardio"><svg viewBox="0 0 48 48"><use href="#pg-cardio"/></svg></span></div>
+      <div class="bd"><span class="who">Alex</span><span class="em">alex@example.com</span><span class="stamp"><span class="ms" aria-hidden="true">check_circle</span>Confirmed</span></div>
+    </div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-confirmed-expired">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">schedule</span></div>
+    <h1 class="s-h1" tabindex="-1">This link has expired.</h1>
+    <p class="s-lede">Confirmation links only work for a while. Enter your email and we’ll send a fresh one; your place is kept.</p>
+    <form class="form" data-next="confirmed-resent" novalidate style="margin-top:24px;max-width:420px">
+      <div class="field"><label data-for="w-email">Email</label><input class="input" data-id="w-email" type="email" autocomplete="email" required placeholder="you@example.com"><p class="help err" hidden><span class="ms" aria-hidden="true">error</span><span>Enter an email like you@example.com.</span></p></div>
+      <button class="btn filled full" type="submit">Send a new link</button>
+    </form>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+<template id="t-confirmed-resent">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">mark_email_read</span></div>
+    <h1 class="s-h1" tabindex="-1">New link sent.</h1>
+    <p class="s-lede">Check <b data-fill="email">alex@example.com</b> and click the link to confirm your founding pass.</p>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-unsub">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">check</span></div>
+    <h1 class="s-h1" tabindex="-1">You’re unsubscribed.</h1>
+    <p class="s-lede">We won’t send product news or tips to <b>a••••@example.com</b> any more. It took effect straight away.</p>
+    <form class="panel" data-next="unsub-saved" style="margin-top:32px">
+      <h2>Email preferences</h2>
+      <label class="switch-row"><span><b>Product news, tips and offers</b><small>A few a month at most.</small></span><input class="switch" type="checkbox" role="switch"></label>
+      <label class="switch-row"><span><b>Launch day email</b><small>One email when the app is out, with your founding price.</small></span><input class="switch" type="checkbox" role="switch" checked></label>
+      <label class="switch-row"><span><b>Account and billing emails</b><small>Always on. We need them to run your account: sign-in, payments, deletion.</small></span><input class="switch" type="checkbox" role="switch" checked disabled></label>
+      <div class="actions" style="margin-top:16px"><button class="btn filled" type="submit">Save preferences</button><a class="btn textb" href="#" data-goto="unsub-saved">Resubscribe to everything</a></div>
+    </form>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+<template id="t-unsub-saved">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap result">
+    <div class="icon"><span class="ms" aria-hidden="true">check</span></div>
+    <h1 class="s-h1" tabindex="-1">Preferences saved.</h1>
+    <p class="s-lede">You’ll get the launch day email and account emails only. Change this any time from the link at the bottom of any email.</p>
+    <span class="status-line" role="status"><span class="ms" aria-hidden="true">check_circle</span>Saved just now</span>
+    <div class="actions"><a class="btn outlined" href="web-landing.html"><span class="ms" aria-hidden="true">home</span>Back to home</a><a class="btn textb" href="#" data-goto="unsub">Change again</a></div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<template id="t-404">
+<div class="site">
+  <div data-part="header"></div>
+  <main class="s-main"><div class="wrap nf">
+    <div class="big" aria-hidden="true"><span class="num">404</span><svg viewBox="0 0 48 48"><use href="#pg-cardio"/></svg></div>
+    <div class="track" aria-hidden="true"><i class="c-push"></i><i class="c-pull"></i><i class="c-legs"></i><i class="c-core"></i><i class="c-cardio"></i></div>
+    <div>
+      <h1 class="s-h1" tabindex="-1">This page went for a run.</h1>
+      <p class="s-lede">The link may be old or mistyped. Nothing’s wrong with your account.</p>
+      <div class="actions"><a class="btn filled" href="web-landing.html"><span class="ms" aria-hidden="true">home</span>Go to home</a><a class="btn textb" href="#support">Contact support</a></div>
+    </div>
+  </div></main>
+  <div data-part="footer"></div>
+</div>
+</template>
+
+<script>
+(() => {
+  let uid = 0;
+  const valid = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+  function mount(vp, name, fill) {
+    const t = document.getElementById('t-' + name); if (!t) return;
+    vp.replaceChildren(t.content.cloneNode(true));
+    vp.querySelectorAll('[data-part]').forEach(p => p.replaceWith(document.getElementById('t-' + p.dataset.part).content.cloneNode(true)));
+    const k = ++uid;
+    vp.querySelectorAll('[data-id]').forEach(e => e.id = e.dataset.id + '-' + k);
+    vp.querySelectorAll('[data-for]').forEach(e => e.htmlFor = e.dataset.for + '-' + k);
+    vp.querySelectorAll('[data-desc]').forEach(e => e.setAttribute('aria-describedby', e.dataset.desc + '-' + k));
+    // Section anchors repeat in the desktop and mobile copies: suffix them, and scroll inside the preview.
+    vp.querySelectorAll('[id^="pp-"], [id^="tt-"]').forEach(e => e.id = e.id + '-' + k);
+    vp.querySelectorAll('a[href^="#pp-"], a[href^="#tt-"]').forEach(a => {
+      a.setAttribute('href', a.getAttribute('href') + '-' + k);
+      a.addEventListener('click', e => {
+        e.preventDefault(); const target = vp.querySelector(a.getAttribute('href'));
+        if (target) vp.scrollTo({ top: target.offsetTop - 24, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        const d = a.closest('details'); if (d) d.open = false;
+      });
+    });
+    if (fill) vp.querySelectorAll('[data-fill="email"]').forEach(e => e.textContent = fill);
+    vp.scrollTop = 0; vp.dataset.state = name;
+  }
+  document.querySelectorAll('.vp[data-tpl]').forEach(vp => mount(vp, vp.dataset.tpl));
+
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('form[data-next]'); if (!f) return; e.preventDefault();
+    const em = f.querySelector('input[type=email]'), er = f.querySelector('.help.err');
+    if (em && !valid(em.value)) { if (er) er.hidden = false; em.setAttribute('aria-invalid', 'true'); em.focus(); return; }
+    const vp = f.closest('.vp'); mount(vp, f.dataset.next, em ? em.value.trim() : '');
+    const h = vp.querySelector('h1'); if (h) h.focus({ preventScroll: true });
+  });
+  document.addEventListener('input', e => { const i = e.target; if (i.matches('input[type=email][aria-invalid="true"]') && valid(i.value)) { i.removeAttribute('aria-invalid'); const er = i.closest('.field').querySelector('.help.err'); if (er) er.hidden = true; } });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-goto]'); if (!a) return; e.preventDefault();
+    const vp = a.closest('.vp'); mount(vp, a.dataset.goto); const h = vp.querySelector('h1'); if (h) h.focus({ preventScroll: true });
+  });
+
+  function fit() {
+    document.querySelectorAll('.scaler').forEach(s => {
+      const w = +s.dataset.w, h = +s.dataset.h, avail = s.parentElement.parentElement.clientWidth;
+      const k = Math.min(1, avail / w);
+      s.style.width = (w * k) + 'px'; s.style.height = (h * k) + 'px';
+      s.querySelector('.device').style.setProperty('--k', k);
+    });
+  }
+  fit(); addEventListener('resize', fit);
+})();
+</script>
+</body>
+</html>

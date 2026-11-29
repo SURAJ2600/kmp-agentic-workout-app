@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your account · YeahBuddy</title>
+<meta name="description" content="Request deletion of your YeahBuddy account and data.">
+<meta name="theme-color" content="#0D1726" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F6FA" media="(prefers-color-scheme: light)">
+<!-- PLACEHOLDER: yeahbuddy.invalid addresses stand in until the real domain is bought (the owner item). -->
+<link rel="preload" href="/assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/material-symbols-rounded-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js" defer></script>
+<!-- Sign in to delete (M17 S8): delete-account.js loads Firebase Auth (assets/vendor/) on first use -> DELETE /v1/me. -->
+<script src="/assets/site-config.js" defer></script>
+<script src="/assets/delete-account.js" defer></script>
+</head>
+<body class="site">
+<a class="skip" href="#main">Skip to content</a>
+<header class="s-top"><div class="wrap">
+  <a class="wordmark" href="/" aria-label="YeahBuddy home"><span class="ticks" aria-hidden="true"><i class="c-push"></i><i class="c-pull"></i><i class="c-legs"></i><i class="c-core"></i><i class="c-cardio"></i></span>YeahBuddy</a>
+  <nav aria-label="Site"><a href="/support">Support</a></nav>
+</div></header>
+<main class="s-main" id="main"><div class="wrap">
+    <h1 class="s-h1">Delete your account</h1>
+    <p class="s-lede">Use this page if you can’t open the app. If you can, it’s quicker there: <b>Profile → Privacy → Delete account</b>.</p>
+    <div class="two">
+      <div>
+        <!-- Hidden until delete-account.js runs and site-config.js has a Firebase project (Q4a). Without it the email link
+             below is the only way, so the page never shows a form that can't work. -->
+        <section class="da" id="da" aria-labelledby="da-title" hidden>
+          <h2 class="da-title t-titleL" id="da-title" tabindex="-1">Sign in to delete</h2>
+          <div id="da-signin">
+            <p class="help">Sign in with the account you want to delete.</p>
+            <div class="stack">
+              <button class="btn outlined full" type="button" id="da-google">Continue with Google</button>
+              <button class="btn outlined full" type="button" id="da-apple">Continue with Apple</button>
+            </div>
+            <form class="form mt24" id="da-email-form">
+              <div class="field">
+                <label for="da-email">Email</label>
+                <input class="input" id="da-email" name="email" type="email" autocomplete="email" inputmode="email" required>
+              </div>
+              <div class="field">
+                <label for="da-password">Password</label>
+                <input class="input" id="da-password" name="password" type="password" autocomplete="current-password" required>
+              </div>
+              <button class="btn filled full" type="submit" id="da-email-submit">Sign in with email</button>
+            </form>
+            <p class="help err mt12" id="da-signin-err" role="alert" hidden><span class="ms" aria-hidden="true">error</span><span></span></p>
+          </div>
+          <div id="da-confirm" role="group" aria-labelledby="da-confirm-title" aria-describedby="da-confirm-body" hidden>
+            <h3 class="da-title t-titleL" id="da-confirm-title" tabindex="-1">Delete your account?</h3>
+            <p class="help mt8" id="da-who"></p>
+            <p class="mt12" id="da-confirm-body">Your workouts, chats and memories are removed within 30 days, and you’re signed out on every device. This can’t be undone. Deleting doesn’t cancel a subscription.</p>
+            <!-- Cancel comes first and gets the focus: like the app's dialog, it is the default. -->
+            <div class="actions da-actions">
+              <button class="btn outlined" type="button" id="da-cancel">Cancel</button>
+              <button class="btn danger" type="button" id="da-delete"><span class="ms" aria-hidden="true">delete</span>Delete account</button>
+            </div>
+            <p class="help err mt12" id="da-error" role="alert" hidden><span class="ms" aria-hidden="true">error</span><span></span></p>
+          </div>
+          <p class="da-done" id="da-done" role="status" tabindex="-1" hidden></p>
+        </section>
+        <a class="btn outlined full" href="mailto:support@yeahbuddy.invalid?subject=Delete%20my%20account&amp;body=Please%20delete%20the%20YeahBuddy%20account%20for%20this%20email%20address."><span class="ms" aria-hidden="true">mail</span>Email us to delete your account</a>
+        <p class="help mt12"><span class="ms" aria-hidden="true">info</span><span>Send it from the email you signed up with. We reply to confirm before anything is deleted.</span></p>
+        <p class="help mt12">Signed up with Apple’s Hide My Email? Send it from that relay address, or tell us the address Apple created.</p>
+      </div>
+      <div class="panel">
+        <h2>What gets deleted</h2>
+        <ul class="list">
+          <li><span class="ms" aria-hidden="true">check</span><span>Your account and sign-in</span></li>
+          <li><span class="ms" aria-hidden="true">check</span><span>Every workout, set and program you logged</span></li>
+          <li><span class="ms" aria-hidden="true">check</span><span>Chats with the coach and every memory it saved</span></li>
+          <li><span class="ms" aria-hidden="true">check</span><span>Body stats, settings and email preferences</span></li>
+        </ul>
+        <h2 class="mt24">When</h2>
+        <ol class="timeline">
+          <li><span class="dot">1</span><span><b>We confirm it’s you</b><span class="d">You sign in here, or we reply to the account’s email. Once you confirm, you’re signed out everywhere and the account is closed.</span></span></li>
+          <li><span class="dot">2</span><span><b>Within 30 days</b><span class="d">Everything above is removed from our systems. We email you when it’s done.</span></span></li>
+        </ol>
+        <div class="callout" role="note"><span class="ms" aria-hidden="true">warning</span><span><b>This doesn’t cancel a subscription.</b> Cancel it in your App Store or Google Play account, or it keeps renewing. Purchase records are kept by Apple or Google, not by us.</span></div>
+      </div>
+    </div>
+  </div></main>
+<footer class="s-foot"><div class="wrap">
+  <ul aria-label="Site"><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li><li><a href="/support">Support</a></li><li><a href="/delete-account">Delete account</a></li></ul>
+  <p>© 2026 YeahBuddy. Training support, not medical advice.</p>
+</div></footer>
+</body>
+</html>

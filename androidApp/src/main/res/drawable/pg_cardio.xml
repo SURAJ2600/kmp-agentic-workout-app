@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Athlete pictogram "Cardio" from docs/design/design-system.html (symbol #pg-cardio). Tinted by Compose with the split colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:pathData="M29 15L21 23"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M22 27L29 34V43"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M18 27L12 33H5"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M28 18H35L39 14"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M24 17L17 10"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M27.5,8a4.5,4.5 0,1 0,9,0a4.5,4.5 0,1 0,-9,0Z"
+        android:fillColor="@android:color/white" />
+</vector>

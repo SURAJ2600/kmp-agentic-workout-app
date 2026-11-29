@@ -1,0 +1,10 @@
+{
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "impeccable@impeccable": true,
+    "figma@claude-plugins-official": true
+  },
+  "env": {
+    "DO_NOT_TRACK": "1"
+  }
+}

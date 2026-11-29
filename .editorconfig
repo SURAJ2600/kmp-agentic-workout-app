@@ -1,0 +1,26 @@
+# Editor settings shared by IntelliJ/Android Studio, Xcode-adjacent editors and VS Code.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+max_line_length = 120
+ktlint_code_style = intellij_idea
+
+[*.{yml,yaml,json,html,css,toml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{kt,kts}]
+# ktlint: Composables are PascalCase functions; don't flag them as badly named.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Compose rules (io.nlopez.compose.rules): CompositionLocals we define on purpose.
+compose_allowed_composition_locals = LocalYbColors,LocalSpacing

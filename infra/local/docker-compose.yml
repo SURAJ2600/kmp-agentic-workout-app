@@ -1,0 +1,69 @@
+# Local dev services:  docker compose -f infra/local/docker-compose.yml up -d     (down to stop)
+#   postgres       Postgres 16 + pgvector on :5432. Owner = app_owner; the services log in as their own roles
+#                  (app_api, ...), created by initdb/01-roles.sh on the FIRST start of an empty volume.
+#   firebase-auth  Firebase Auth emulator on :9099 (UI on :4000). Project "demo-yeahbuddy" runs fully offline.
+#   mailpit        Catches every email sent locally. Inbox UI http://localhost:8025, SMTP :1025.
+#   adminer        Optional DB browser on :8081 — only with:  docker compose ... --profile tools up -d
+# Values come from infra/local/.env if present (copy .env.example), else the defaults after ":-".
+# Every port is published on 127.0.0.1 only, so nobody else on your Wi-Fi can reach the dev DB / emulators.
+# The Android emulator still works: its 10.0.2.2 is the host's loopback (127.0.0.1); the iOS simulator shares it directly.
+# Changed roles or passwords only apply to a NEW volume: docker compose -f infra/local/docker-compose.yml down -v
+
+name: yeahbuddy
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    # pg_stat_statements records query stats; slow statements (>200 ms) are logged.
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "log_min_duration_statement=200"]
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-yeahbuddy}
+      POSTGRES_USER: app_owner # fixed: migrations and grants are written for this owner role
+      POSTGRES_PASSWORD: ${APP_OWNER_PASSWORD:-local_owner_pw}
+      # Read by initdb/01-roles.sh: app_api's login, and one shared password for the other local login roles.
+      APP_API_PASSWORD: ${APP_API_PASSWORD:-local_api_pw}
+      APP_ROLE_PASSWORD: ${APP_ROLE_PASSWORD:-local_role_pw}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_owner -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  firebase-auth:
+    build: ./firebase
+    ports:
+      - "127.0.0.1:9099:9099" # Auth emulator (apps and server point FIREBASE_AUTH_EMULATOR_HOST here)
+      - "127.0.0.1:4000:4000" # Emulator UI: see and create test users
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:9099').then(() => process.exit(0), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025" # web inbox
+      - "127.0.0.1:1025:1025" # SMTP
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  adminer:
+    image: adminer:6.3.0
+    profiles: ["tools"]
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8081}:8080"
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:

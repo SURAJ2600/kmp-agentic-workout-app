@@ -1,0 +1,105 @@
+# M17 S4: reset the companion from Profile › Coach, keeping memory.
+# A new email account with a coach called Bolt → one chat message (so there is history) → Profile → Coach row →
+# "Edit companion" → "Reset companion" (last, danger) → the alert "Reset Bolt?" with three choices → "Reset companion"
+# (memory kept) → back on Profile the Coach row is gone → Companion tab → "Create your companion" again → a new coach
+# Max → an empty chat (the starter chips: nothing of Bolt's chat came back).
+# Same local setup as companion_coach_style (e2e/mobile/scripts/companion-e2e.sh: the scripted fake model).
+# Android, dark (the owner's speed rules).
+#   ./scripts/e2e.sh --flows companion_reset
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Companion - reset from Profile, keeping memory
+tags: [companion]
+---
+- evalScript: "${output.email = 'e2e-reset-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: 5
+      ONLINE: "true"
+- startRecording: companion-reset
+
+# 1. An account with Bolt and one exchange in the chat.
+- runFlow:
+    file: subflows/companion_bolt.yaml
+    env:
+      EMAIL: ${output.email}
+- takeScreenshot: uid-reset-${output.uid}
+- runFlow:
+    file: subflows/chat_send.yaml
+    env:
+      TEXT: Hi Bolt
+- assertVisible: Hi Bolt
+- takeScreenshot: reset-chat-before
+
+# 2. Profile › Coach → "Edit companion" ends with "Reset companion".
+- tapOn:
+    id: tab_profile
+- scrollUntilVisible:
+    element:
+      id: profile_coach_row
+    direction: DOWN
+- tapOn:
+    id: profile_coach_row
+- extendedWaitUntil:
+    visible:
+      id: companion_persona_coach
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: companion_reset_row
+    direction: DOWN
+- takeScreenshot: reset-row
+- tapOn:
+    id: companion_reset_row
+
+# 3. The alert: title with the coach's name, the approved body, three choices. Keep memory.
+- extendedWaitUntil:
+    visible: Reset Bolt?
+    timeout: 5000
+- assertVisible: Chat history, name and style are deleted. Your workout log stays.
+- assertVisible:
+    id: companion_reset_keep_memory
+- assertVisible:
+    id: companion_reset_delete_memory
+- assertVisible: Cancel
+- takeScreenshot: reset-alert
+- tapOn:
+    id: companion_reset_keep_memory
+
+# 4. Back on Profile: no Coach row any more (no stale name).
+- extendedWaitUntil:
+    visible:
+      id: tab_profile
+    timeout: 15000
+- assertNotVisible:
+    id: companion_setup_screen
+- assertNotVisible:
+    id: profile_coach_row
+- takeScreenshot: reset-profile-after
+
+# 5. Companion tab: setup again; a new coach starts with an empty chat.
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible: Create your companion
+    timeout: 20000
+- assertNotVisible:
+    id: companion_reset_row # first setup: nothing to reset
+- tapOn:
+    id: companion_name
+- inputText: Max
+- hideKeyboard
+- tapOn:
+    id: companion_save
+- extendedWaitUntil:
+    visible:
+      id: chat_suggestion_0
+    timeout: 20000
+- assertNotVisible: Hi Bolt
+# The new coach is "Max", not "BoltMax": setup after a reset starts with an empty name (QA found the first setup's
+# form coming back on Android). Maestro matches the whole text.
+- assertVisible: Message Max
+- assertNotVisible: .*Bolt.*
+- takeScreenshot: reset-chat-after
+- stopRecording

@@ -1,0 +1,21 @@
+# One tap on "Complete set" → the set is saved and the rest timer opens (within 3 s: M05's "log a set in under
+# 3 seconds") → "Skip rest" → set row ROW (0-based) is ticked. The rest panel covers the set list while it runs.
+# env: ROW
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+# No settle wait: the rest countdown never "settles", and Maestro's wait would hide how fast the app answered.
+- tapOn:
+    id: session_complete_set
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    visible:
+      id: rest_panel
+    timeout: 3000
+- tapOn:
+    id: rest_skip
+- extendedWaitUntil:
+    visible:
+      id: session_set_check
+      index: ${ROW}
+      checked: true
+    timeout: 5000

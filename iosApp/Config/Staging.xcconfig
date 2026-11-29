@@ -1,0 +1,13 @@
+// Staging build (Xcode "Staging" configuration, optimised like Release): staging server, ".staging" suffix.
+#include "Base.xcconfig"
+
+APP_ENV = staging
+APP_NAME = $(APP_BASE_NAME) Staging
+APP_ID_SUFFIX = .staging
+// Placeholder until the staging domain exists (.invalid never resolves). Remote Config can override it at runtime.
+API_BASE_URL = https:/$()/api-staging.yeahbuddy.invalid/
+SENTRY_DSN =
+KOTLIN_FRAMEWORK_BUILD_TYPE = release
+// Blank until the Firebase projects exist (M19): sign-in is unavailable and Firebase is never configured.
+FIREBASE_PROJECT_ID =
+AUTH_EMULATOR_HOST =

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Athlete pictogram "Legs" from docs/design/design-system.html (symbol #pg-legs). Tinted by Compose with the split colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:pathData="M9 15H39"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9 10V20M39 10V20"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M25 19L17 27"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M19 31H31"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M33 33V43"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M23.5,8a4.5,4.5 0,1 0,9,0a4.5,4.5 0,1 0,-9,0Z"
+        android:fillColor="@android:color/white" />
+</vector>

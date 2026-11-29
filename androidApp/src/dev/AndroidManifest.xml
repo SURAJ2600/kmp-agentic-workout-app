@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEV BUILDS ONLY: merged into the dev flavor's manifest, never staging or prod.
+     TestSetupActivity is the E2E shortcut (yeahbuddy-e2e://setup?units=…&health=…&rest=…): a guest with
+     onboarding done, so Maestro flows skip the welcome pages and the onboarding questions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".testsetup.TestSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:host="setup"
+                    android:scheme="yeahbuddy-e2e" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

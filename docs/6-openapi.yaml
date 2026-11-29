@@ -1,0 +1,2032 @@
+openapi: 3.1.0
+info:
+  title: Intelligent Workout Logger API
+  version: 1.0.0
+  summary: Mobile API, public endpoints, webhooks and internal job endpoints.
+  description: |
+    Contract for the API service (Ktor on Cloud Run) used by the iOS and Android apps,
+    the landing page, RevenueCat and Resend, plus the worker's internal job endpoints.
+
+    - All mobile endpoints require a Firebase ID token and a Firebase App Check token
+      unless marked otherwise.
+    - Times are RFC 3339 in UTC. Weights are kilograms. Money is never sent to the apps.
+    - Errors always use the `Error` schema; apps branch on `error.code`.
+    - Companion replies stream as server-sent events (`text/event-stream`).
+
+    Companion documents: PRD, System Design, Database Design, DevOps plan, API Design.
+  contact:
+    name: Support
+    email: support@example.com
+servers:
+  - url: "{baseUrl}"
+    description: |
+      Production or staging. At launch the apps read the base URL (the API service's
+      Cloud Run URL) from Firebase Remote Config key `api_base_url`; later `https://api.<domain>`.
+    variables:
+      baseUrl:
+        default: https://api.example.com
+  - url: http://localhost:8080
+    description: Local development (Docker Postgres + Firebase Auth emulator)
+
+security:
+  - firebaseIdToken: []
+    appCheck: []
+
+tags:
+  - name: Meta
+  - name: Account
+  - name: Catalog
+  - name: Sync
+  - name: Imports
+  - name: Access
+  - name: Companion
+  - name: Memories
+  - name: Help
+  - name: Growth
+  - name: Email
+  - name: Webhooks
+  - name: Internal
+
+paths:
+  /healthz:
+    get:
+      tags: [Meta]
+      operationId: healthCheck
+      summary: Liveness check
+      security: []
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+
+  /v1/config:
+    get:
+      tags: [Meta]
+      operationId: getConfig
+      summary: App start configuration
+      description: Minimum versions, kill switches, flags, plan credits and links. Called on every app start.
+      parameters:
+        - $ref: "#/components/parameters/ClientVersion"
+        - $ref: "#/components/parameters/Platform"
+      security:
+        - appCheck: []
+      responses:
+        "200":
+          description: Configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/me:
+    post:
+      tags: [Account]
+      operationId: upsertMe
+      summary: Create or update the user record after sign-in
+      description: Idempotent. Called after every sign-in or account link. Creates the user on first call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpsertMeRequest" }
+      responses:
+        "200":
+          description: Existing user updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    get:
+      tags: [Account]
+      operationId: getMe
+      summary: Current user, profile, companion and access
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Account]
+      operationId: updateMe
+      summary: Update account settings
+      description: Time zone changes take effect at most once per 24 hours for credit days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMeRequest" }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [Account]
+      operationId: deleteMe
+      summary: Request account deletion
+      description: Revokes sessions now, hides data immediately, and permanently deletes after 30 days.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Deletion scheduled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/me/profile:
+    patch:
+      tags: [Account]
+      operationId: updateProfile
+      summary: Save onboarding answers and body stats
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Profile" }
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/me/consents:
+    get:
+      tags: [Account]
+      operationId: listConsents
+      summary: Current consent state per kind
+      responses:
+        "200":
+          description: Latest consent for each kind
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Consent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Account]
+      operationId: updateConsents
+      summary: Record consent choices
+      description: Each item is stored as a new row (history kept). Withdrawing `health_ai` disables the companion and deletes health memories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsentUpdateRequest" }
+      responses:
+        "200":
+          description: Updated consents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Consent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/me/devices:
+    post:
+      tags: [Account]
+      operationId: registerDevice
+      summary: Register or refresh this device and its push token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceRegistration" }
+      responses:
+        "200":
+          description: Device record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/me/devices/{deviceId}:
+    delete:
+      tags: [Account]
+      operationId: removeDevice
+      summary: Remove a device (sign-out on that device)
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/notification-settings:
+    get:
+      tags: [Account]
+      operationId: getNotificationSettings
+      summary: Push notification preferences
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Account]
+      operationId: updateNotificationSettings
+      summary: Change push notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationSettings" }
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/me/email-preferences:
+    get:
+      tags: [Email]
+      operationId: getEmailPreferences
+      summary: Marketing email preferences
+      responses:
+        "200":
+          description: Preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailPreferences" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Email]
+      operationId: updateEmailPreferences
+      summary: Turn product news and tips on or off
+      description: Turning either on records a `marketing_email` consent; turning both off withdraws it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailPreferences" }
+      responses:
+        "200":
+          description: Updated preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailPreferences" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: No verified email address on the account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/me/email/verification:
+    post:
+      tags: [Email]
+      operationId: sendEmailVerification
+      summary: Send or resend the verification email
+      responses:
+        "202":
+          description: Email queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queued: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Already verified, or no email on the account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/auth/password-reset:
+    post:
+      tags: [Email]
+      operationId: requestPasswordReset
+      summary: Request a password-reset email (signed out)
+      description: Always returns 202 whether or not an account exists, so it can't reveal registered emails. Rate-limited per email and per device.
+      security:
+        - appCheck: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        "202": { description: "If an account exists, an email has been sent" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/me/export:
+    post:
+      tags: [Account]
+      operationId: requestExport
+      summary: Request a data export
+      description: Builds a JSON file of all the user's data and emails a link valid for 7 days.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Export queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/me/data-requests:
+    get:
+      tags: [Account]
+      operationId: listDataRequests
+      summary: Status of export and deletion requests
+      responses:
+        "200":
+          description: Requests, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/DataRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/me/acquisition:
+    post:
+      tags: [Growth]
+      operationId: recordAcquisition
+      summary: Record where the user came from (first launch only)
+      description: Ignored if a source is already stored for the user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcquisitionRequest" }
+      responses:
+        "204": { description: Stored or ignored }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/catalog:
+    get:
+      tags: [Catalog]
+      operationId: getCatalog
+      summary: Exercise and program changes since a catalog version
+      description: Use `since=0` for the full catalog. Supports `If-None-Match` with the returned ETag.
+      parameters:
+        - name: since
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Changes
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogDelta" }
+        "304": { description: No changes since the given version }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/sync/push:
+    post:
+      tags: [Sync]
+      operationId: syncPush
+      summary: Upload outbox changes
+      description: |
+        Applies up to 500 changes in one transaction. Each change is applied at most once
+        (by `changeId`). Last write wins per row, in server receive order. Rows belonging to
+        another user are rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushRequest" }
+      responses:
+        "200":
+          description: Result per change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PushResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413":
+          description: More than 500 changes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/sync/pull:
+    get:
+      tags: [Sync]
+      operationId: syncPull
+      summary: Download the user's changes since a cursor
+      parameters:
+        - name: since
+          in: query
+          required: true
+          description: Highest `serverVersion` the device has applied (0 for a full download).
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 500 }
+      responses:
+        "200":
+          description: Changed rows per table
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/imports:
+    post:
+      tags: [Imports]
+      operationId: createImport
+      summary: Start a Hevy, Strong or CSV import and get an upload URL
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateImportRequest" }
+      responses:
+        "201":
+          description: Import created; upload the file with HTTP PUT to `uploadUrl`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateImportResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/imports/{importId}:
+    get:
+      tags: [Imports]
+      operationId: getImport
+      summary: Import status and unmatched exercise names
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Import
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/imports/{importId}/complete:
+    post:
+      tags: [Imports]
+      operationId: completeImportUpload
+      summary: Tell the server the file is uploaded; parsing starts
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "202":
+          description: Parsing started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/imports/{importId}/matches:
+    put:
+      tags: [Imports]
+      operationId: setImportMatches
+      summary: Choose exercises for unmatched names (or skip them)
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportMatchesRequest" }
+      responses:
+        "200":
+          description: Updated import
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/imports/{importId}/confirm:
+    post:
+      tags: [Imports]
+      operationId: confirmImport
+      summary: Write the imported workouts into the user's history
+      description: Imported rows then arrive on devices through normal sync pull.
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "202":
+          description: Import running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/access:
+    get:
+      tags: [Access]
+      operationId: getAccess
+      summary: Companion access, plan and today's credits
+      description: Apps may cache this for up to 24 hours if the API is unreachable.
+      responses:
+        "200":
+          description: Access state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Access" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/billing/sync:
+    post:
+      tags: [Access]
+      operationId: syncBilling
+      summary: Refresh subscription state after a purchase or restore
+      description: The server fetches the subscriber from RevenueCat and recomputes access; the app's own purchase state is never trusted.
+      responses:
+        "200":
+          description: Access after recompute
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Access" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Guest accounts must link an account before purchasing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: RevenueCat unreachable; retry later (access unchanged)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/companion:
+    get:
+      tags: [Companion]
+      operationId: getCompanion
+      summary: The user's companion
+      responses:
+        "200":
+          description: Companion
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Companion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Companion]
+      operationId: putCompanion
+      summary: Create or edit the companion (name, emoji, persona, tone)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Companion" }
+      responses:
+        "200":
+          description: Saved companion
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Companion" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/SubscriptionRequired" }
+        "403": { $ref: "#/components/responses/ConsentRequired" }
+
+  /v1/companion/personas:
+    get:
+      tags: [Companion]
+      operationId: listPersonas
+      summary: Persona presets to choose from
+      responses:
+        "200":
+          description: Active personas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/PersonaPreset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/companion/messages:
+    get:
+      tags: [Companion]
+      operationId: listMessages
+      summary: Chat history, newest first
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of messages
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessagePage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Companion]
+      operationId: sendMessage
+      summary: Send a message; the reply streams back as server-sent events
+      description: |
+        The client generates `id`. If the stream drops, fetch `GET /v1/companion/messages/{id}`
+        for the user message and its reply instead of resending (resending the same `id` returns
+        the stored reply and is never charged twice).
+
+        Event stream (`text/event-stream`), each event has `event:` and a JSON `data:` line:
+        `delta` (StreamDelta), `card` (StreamCard), `credits` (StreamCredits),
+        `done` (StreamDone), `error` (StreamError).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SendMessageRequest" }
+      responses:
+        "200":
+          description: Reply stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-sent events; see the Stream* schemas for each event's data.
+              example: |
+                event: delta
+                data: {"text":"Pull day today. "}
+
+                event: card
+                data: {"card":{"type":"plan","id":"0193...","title":"Pull day","status":"proposed","estimatedMinutes":50,"exercises":[]}}
+
+                event: credits
+                data: {"remainingToday":41,"resetsAt":"2026-11-17T16:00:00Z"}
+
+                event: done
+                data: {"messageId":"0193...","creditsCharged":3}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/SubscriptionRequired" }
+        "403": { $ref: "#/components/responses/ConsentRequired" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503":
+          description: Companion paused by kill switch (`companion_paused`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/companion/messages/{messageId}:
+    get:
+      tags: [Companion]
+      operationId: getMessage
+      summary: One message (and its reply, if it was a user message)
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+      responses:
+        "200":
+          description: Message with reply
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { $ref: "#/components/schemas/ChatMessage" }
+                  reply:
+                    oneOf:
+                      - $ref: "#/components/schemas/ChatMessage"
+                      - type: "null"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/companion/messages/{messageId}/report:
+    post:
+      tags: [Companion]
+      operationId: reportMessage
+      summary: Report a companion reply
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportRequest" }
+      responses:
+        "204": { description: Report stored }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/companion/photos:
+    post:
+      tags: [Companion]
+      operationId: createPhotoUpload
+      summary: Get a signed URL to upload a gym photo
+      description: Resize to 1,280 px and strip location data on the phone before uploading. Photos are deleted after one day.
+      responses:
+        "201":
+          description: Upload target
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotoUpload" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/SubscriptionRequired" }
+
+  /v1/companion/cards/{cardId}/confirm:
+    post:
+      tags: [Companion]
+      operationId: confirmCard
+      summary: Save a proposed log or start a proposed workout
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CardConfirmRequest" }
+      responses:
+        "200":
+          description: Card confirmed; new rows arrive on devices through sync
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardConfirmResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/companion/cards/{cardId}/dismiss:
+    post:
+      tags: [Companion]
+      operationId: dismissCard
+      summary: Dismiss a proposed card
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      responses:
+        "204": { description: Dismissed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/memories:
+    get:
+      tags: [Memories]
+      operationId: listMemories
+      summary: What the companion remembers
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/MemoryCategory" }
+      responses:
+        "200":
+          description: Active memories
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Memory" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [Memories]
+      operationId: deleteAllMemories
+      summary: Delete every memory
+      responses:
+        "204": { description: All memories deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/memories/{memoryId}:
+    patch:
+      tags: [Memories]
+      operationId: updateMemory
+      summary: Edit a memory
+      parameters:
+        - $ref: "#/components/parameters/MemoryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoryUpdate" }
+      responses:
+        "200":
+          description: Updated memory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memory" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Memories]
+      operationId: deleteMemory
+      summary: Delete a memory
+      parameters:
+        - $ref: "#/components/parameters/MemoryId"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/memories/{memoryId}/undo:
+    post:
+      tags: [Memories]
+      operationId: undoMemoryChange
+      summary: Undo the companion's last change to a memory (from the chat chip)
+      description: A newly created memory is deleted; an updated one returns to its previous text.
+      parameters:
+        - $ref: "#/components/parameters/MemoryId"
+      responses:
+        "200":
+          description: Memory after undo (absent if it was deleted)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  memory:
+                    oneOf:
+                      - $ref: "#/components/schemas/Memory"
+                      - type: "null"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/help:
+    get:
+      tags: [Help]
+      operationId: getHelp
+      summary: Help articles
+      security:
+        - appCheck: []
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Help version the app already has; 304 if unchanged.
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Articles
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HelpResponse" }
+        "304": { description: Unchanged }
+
+  /v1/waitlist:
+    post:
+      tags: [Growth]
+      operationId: joinWaitlist
+      summary: Join the waitlist from the landing page
+      description: No sign-in. Requires a Cloudflare Turnstile token; rate-limited per IP. Sends a double opt-in email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WaitlistSignup" }
+      responses:
+        "202": { description: Confirmation email sent (same answer for existing addresses) }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: Turnstile check failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/waitlist/confirm:
+    get:
+      tags: [Growth]
+      operationId: confirmWaitlist
+      summary: Confirm a waitlist email (link in the email)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Token"
+      responses:
+        "302": { description: Redirects to the landing page's thank-you page }
+
+  /email/unsubscribe:
+    get:
+      tags: [Email]
+      operationId: unsubscribePage
+      summary: Unsubscribe page opened from an email link
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Token"
+      responses:
+        "200":
+          description: HTML confirmation page
+          content:
+            text/html:
+              schema: { type: string }
+    post:
+      tags: [Email]
+      operationId: unsubscribeOneClick
+      summary: One-click unsubscribe (List-Unsubscribe-Post)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Token"
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                List-Unsubscribe: { type: string, const: One-Click }
+      responses:
+        "200": { description: Unsubscribed from marketing email }
+
+  /webhooks/revenuecat:
+    post:
+      tags: [Webhooks]
+      operationId: revenueCatWebhook
+      summary: RevenueCat subscription events
+      description: |
+        Stored once by event ID in the subscription ledger, then access is recomputed from
+        RevenueCat's REST API. Duplicates return 200 and do nothing.
+      security:
+        - revenueCatWebhook: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RevenueCatWebhook" }
+      responses:
+        "200": { description: Accepted (new or duplicate) }
+        "401": { description: Wrong authorization header }
+
+  /webhooks/email:
+    post:
+      tags: [Webhooks]
+      operationId: resendWebhook
+      summary: Resend delivery events (delivered, bounced, complained)
+      description: Verified with Resend's Svix signature headers before parsing.
+      security:
+        - resendSignature: []
+      parameters:
+        - { name: svix-id, in: header, required: true, schema: { type: string } }
+        - { name: svix-timestamp, in: header, required: true, schema: { type: string } }
+        - { name: svix-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResendWebhook" }
+      responses:
+        "200": { description: Accepted }
+        "400": { description: Invalid signature }
+
+  /internal/jobs/{job}:
+    post:
+      tags: [Internal]
+      operationId: runJob
+      summary: Run a scheduled job (worker service only)
+      description: Called by Cloud Scheduler with a Google-signed identity token. Not reachable without authentication.
+      security:
+        - googleOidc: []
+      parameters:
+        - name: job
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - billing-reconcile
+              - memory-consolidation-fanout
+              - proactive-fanout
+              - grant-expiry
+              - account-hard-delete
+              - model-price-refresh
+              - finance-aggregates
+              - email-date-automations
+              - campaign-dispatch
+              - retention-cleanup
+      responses:
+        "200": { description: Job finished }
+        "202": { description: Job fanned out into Cloud Tasks }
+
+  /internal/tasks/{queue}:
+    post:
+      tags: [Internal]
+      operationId: runTask
+      summary: Handle one Cloud Task (worker service only)
+      description: Must be idempotent; Cloud Tasks retries on any non-2xx response.
+      security:
+        - googleOidc: []
+      parameters:
+        - name: queue
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [email, push, memory, proactive, billing-retry, deletion]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [taskId, payload]
+              properties:
+                taskId: { type: string }
+                payload: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Done }
+        "409": { description: Already done (treated as success by Cloud Tasks config) }
+
+components:
+  securitySchemes:
+    firebaseIdToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Firebase Authentication ID token (anonymous or linked account).
+    appCheck:
+      type: apiKey
+      in: header
+      name: X-Firebase-AppCheck
+      description: Firebase App Check token (App Attest on iOS, Play Integrity on Android).
+    revenueCatWebhook:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Shared secret configured in RevenueCat, compared in constant time.
+    resendSignature:
+      type: apiKey
+      in: header
+      name: svix-signature
+      description: Svix signature from Resend, verified with the webhook secret.
+    googleOidc:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Google-signed identity token from Cloud Scheduler or Cloud Tasks service accounts.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: UUID. The response is stored for 24 hours and replayed for a repeated key.
+      schema: { type: string, format: uuid }
+    ClientVersion:
+      name: X-Client-Version
+      in: header
+      required: false
+      schema: { type: string, examples: ["1.0.3"] }
+    Platform:
+      name: X-Platform
+      in: header
+      required: false
+      schema: { type: string, enum: [ios, android] }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    Token:
+      name: token
+      in: query
+      required: true
+      schema: { type: string }
+    ImportId:
+      name: importId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MessageId:
+      name: messageId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CardId:
+      name: cardId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MemoryId:
+      name: memoryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Validation failed (`validation_failed`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid ID token or App Check token (`unauthenticated`, `app_check_failed`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found, or not owned by the caller (`not_found`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: State conflict (`conflict`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Rate limit exceeded (`rate_limited`)
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    SubscriptionRequired:
+      description: No companion access (`subscription_required`) or out of credits (`credits_exhausted`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ConsentRequired:
+      description: Health-data consent missing (`consent_required`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { $ref: "#/components/schemas/ErrorCode" }
+            message: { type: string, description: For logs and support; never shown verbatim to users. }
+            requestId: { type: string }
+            details:
+              type: object
+              additionalProperties: true
+              description: "Field errors for validation_failed: {\"fields\": {\"weightKg\": \"must be >= 0\"}}. resetsAt for credits_exhausted."
+
+    ErrorCode:
+      type: string
+      enum:
+        - validation_failed
+        - unauthenticated
+        - app_check_failed
+        - forbidden
+        - not_found
+        - conflict
+        - rate_limited
+        - upgrade_required
+        - subscription_required
+        - credits_exhausted
+        - consent_required
+        - companion_paused
+        - model_unavailable
+        - guest_not_allowed
+        - turnstile_failed
+        - billing_unavailable
+        - payload_too_large
+        - internal
+
+    Config:
+      type: object
+      required: [minAppVersion, killSwitches, flags, helpVersion, catalogVersion, dailyCredits, links]
+      properties:
+        minAppVersion:
+          type: object
+          properties:
+            ios: { type: string }
+            android: { type: string }
+        updateRequired: { type: boolean, description: True if the calling version is below the minimum. }
+        killSwitches:
+          type: object
+          properties:
+            companion: { type: boolean }
+            photo: { type: boolean }
+        flags:
+          type: object
+          additionalProperties: { type: boolean }
+        helpVersion: { type: integer }
+        catalogVersion: { type: integer, format: int64 }
+        dailyCredits: { type: integer, description: Default daily credits for paid plans ([redacted: business detail]). }
+        trialDailyCredits: { type: integer }
+        links:
+          type: object
+          properties:
+            terms: { type: string, format: uri }
+            privacy: { type: string, format: uri }
+            support: { type: string, format: uri }
+
+    AuthProvider:
+      type: string
+      enum: [anonymous, apple, google, password]
+
+    User:
+      type: object
+      required: [id, authProvider, timezone, units, status, createdAt]
+      properties:
+        id: { type: string, description: Firebase user ID }
+        email: { type: [string, "null"], format: email }
+        emailVerified: { type: boolean }
+        authProvider: { $ref: "#/components/schemas/AuthProvider" }
+        displayName: { type: [string, "null"], maxLength: 60 }
+        country: { type: [string, "null"], pattern: "^[A-Z]{2}$" }
+        timezone: { type: string, examples: ["Asia/Kuala_Lumpur"] }
+        units: { type: string, enum: [kg, lb] }
+        status: { type: string, enum: [active, blocked, deleting] }
+        createdAt: { type: string, format: date-time }
+
+    Profile:
+      type: object
+      properties:
+        goal: { type: [string, "null"], enum: [build_muscle, lose_fat, get_stronger, general_fitness, null] }
+        experience: { type: [string, "null"], enum: [new, under_1y, 1_3y, over_3y, null] }
+        daysPerWeek: { type: [integer, "null"], minimum: 1, maximum: 7 }
+        sessionMinutes: { type: [integer, "null"], minimum: 10, maximum: 240 }
+        locationType: { type: [string, "null"], enum: [full_gym, home_dumbbells, bodyweight, null] }
+        heightCm: { type: [number, "null"], minimum: 50, maximum: 260 }
+        weightKg: { type: [number, "null"], minimum: 20, maximum: 400 }
+        birthYear: { type: [integer, "null"], minimum: 1900 }
+        sex: { type: [string, "null"], enum: [female, male, other, undisclosed, null] }
+        onboardingCompletedAt: { type: [string, "null"], format: date-time }
+        injuries:
+          type: array
+          writeOnly: true
+          maxItems: 10
+          description: Onboarding injuries. The server saves each as a memory (category injury, source onboarding); read them back with GET /v1/memories.
+          items:
+            type: object
+            required: [bodyArea]
+            properties:
+              bodyArea:
+                type: string
+                enum: [neck, shoulder, elbow, wrist, upper_back, lower_back, hip, knee, ankle, other]
+              side: { type: [string, "null"], enum: [left, right, both, null] }
+              note: { type: [string, "null"], maxLength: 300 }
+
+    Me:
+      type: object
+      required: [user, profile, access]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        profile: { $ref: "#/components/schemas/Profile" }
+        companion:
+          oneOf:
+            - $ref: "#/components/schemas/Companion"
+            - type: "null"
+        access: { $ref: "#/components/schemas/Access" }
+
+    UpsertMeRequest:
+      type: object
+      required: [timezone]
+      properties:
+        timezone: { type: string }
+        locale: { type: string, examples: ["en-MY"] }
+        country: { type: [string, "null"], pattern: "^[A-Z]{2}$" }
+        units: { type: string, enum: [kg, lb] }
+
+    UpdateMeRequest:
+      type: object
+      properties:
+        displayName: { type: [string, "null"], maxLength: 60 }
+        timezone: { type: string }
+        units: { type: string, enum: [kg, lb] }
+
+    ConsentKind:
+      type: string
+      enum: [health_ai, analytics, ad_tracking, push, terms, privacy, marketing_email]
+
+    Consent:
+      type: object
+      required: [kind, granted, policyVersion, createdAt]
+      properties:
+        kind: { $ref: "#/components/schemas/ConsentKind" }
+        granted: { type: boolean }
+        policyVersion: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    ConsentUpdateRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [kind, granted, policyVersion]
+            properties:
+              kind: { $ref: "#/components/schemas/ConsentKind" }
+              granted: { type: boolean }
+              policyVersion: { type: string }
+
+    DeviceRegistration:
+      type: object
+      required: [installId, platform]
+      properties:
+        installId: { type: string, description: Random per-install ID; the server stores only its hash. }
+        platform: { type: string, enum: [ios, android] }
+        model: { type: string }
+        osVersion: { type: string }
+        appVersion: { type: string }
+        pushToken: { type: [string, "null"] }
+        pushEnabled: { type: boolean }
+
+    Device:
+      type: object
+      required: [id, platform, pushEnabled, lastSeenAt]
+      properties:
+        id: { type: string, format: uuid }
+        platform: { type: string, enum: [ios, android] }
+        model: { type: string }
+        osVersion: { type: string }
+        appVersion: { type: string }
+        pushEnabled: { type: boolean }
+        lastSeenAt: { type: string, format: date-time }
+
+    NotificationSettings:
+      type: object
+      required: [plannedDay, mondayCheckin, comeback, trialEnding, quietStartLocal, quietEndLocal]
+      properties:
+        plannedDay: { type: boolean }
+        mondayCheckin: { type: boolean }
+        comeback: { type: boolean }
+        trialEnding: { type: boolean }
+        quietStartLocal: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", examples: ["22:00"] }
+        quietEndLocal: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", examples: ["07:00"] }
+
+    EmailPreferences:
+      type: object
+      required: [productNews, tips]
+      properties:
+        productNews: { type: boolean }
+        tips: { type: boolean }
+        email: { type: [string, "null"], format: email, readOnly: true }
+        emailVerified: { type: boolean, readOnly: true }
+
+    DataRequest:
+      type: object
+      required: [id, kind, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [export, deletion] }
+        status: { type: string, enum: [queued, running, done, failed] }
+        dueAt: { type: [string, "null"], format: date-time, description: "For deletions, when data is permanently removed." }
+        completedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    AcquisitionRequest:
+      type: object
+      properties:
+        source: { type: string, examples: [meta, organic, creator, share, store_search] }
+        campaign: { type: [string, "null"] }
+        creatorSlug: { type: [string, "null"] }
+        offerCode: { type: [string, "null"] }
+        installReferrer: { type: [string, "null"], description: Raw Play Install Referrer string (Android). }
+
+    Exercise:
+      type: object
+      required: [id, slug, name, bodyPart, equipment, level, category, status, defaultRestSeconds, primaryMuscles, media]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        bodyPart: { type: string }
+        pplTag: { type: [string, "null"], enum: [push, pull, legs, core, cardio, full_body, null] }
+        primaryMuscles: { type: array, items: { type: string } }
+        secondaryMuscles: { type: array, items: { type: string } }
+        equipment: { type: string }
+        level: { type: string, enum: [beginner, intermediate, expert] }
+        category: { type: string }
+        force: { type: [string, "null"], enum: [push, pull, static, null] }
+        mechanic: { type: [string, "null"], enum: [compound, isolation, null] }
+        met: { type: [number, "null"] }
+        defaultRestSeconds: { type: integer }
+        instructions: { type: array, items: { type: string } }
+        contraindications: { type: array, items: { type: string } }
+        alternativeIds: { type: array, items: { type: string, format: uuid } }
+        featured: { type: boolean }
+        status: { type: string, enum: [published, hidden], description: Hidden rows tell the app to remove the exercise from the library. }
+        media:
+          type: array
+          items:
+            type: object
+            required: [kind, url, position]
+            properties:
+              kind: { type: string, enum: [image, video] }
+              url: { type: string, format: uri }
+              position: { type: integer }
+
+    Program:
+      type: object
+      required: [id, slug, name, split, level, locationType, status, items]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        split: { type: string, enum: [push, pull, legs, upper, lower, full_body] }
+        level: { type: string, enum: [beginner, intermediate] }
+        locationType: { type: string, enum: [full_gym, home_dumbbells, bodyweight] }
+        description: { type: [string, "null"] }
+        status: { type: string, enum: [published, hidden] }
+        items:
+          type: array
+          items:
+            type: object
+            required: [exerciseId, position, sets, repMin, repMax]
+            properties:
+              exerciseId: { type: string, format: uuid }
+              position: { type: integer }
+              sets: { type: integer, minimum: 1, maximum: 10 }
+              repMin: { type: integer }
+              repMax: { type: integer }
+              restSeconds: { type: [integer, "null"] }
+
+    CatalogDelta:
+      type: object
+      required: [version, exercises, programs]
+      properties:
+        version: { type: integer, format: int64 }
+        exercises: { type: array, items: { $ref: "#/components/schemas/Exercise" } }
+        programs: { type: array, items: { $ref: "#/components/schemas/Program" } }
+
+    SyncedRow:
+      type: object
+      required: [id, updatedAt, deleted]
+      properties:
+        id: { type: string, format: uuid, description: UUIDv7 generated on the phone }
+        updatedAt: { type: string, format: date-time, description: Phone clock at last edit }
+        deleted: { type: boolean }
+        serverVersion: { type: integer, format: int64, readOnly: true }
+
+    Workout:
+      allOf:
+        - $ref: "#/components/schemas/SyncedRow"
+        - type: object
+          required: [startedAt, source]
+          properties:
+            startedAt: { type: string, format: date-time }
+            endedAt: { type: [string, "null"], format: date-time }
+            source: { type: string, enum: [empty, program, today_card, companion, repeat, import] }
+            programId: { type: [string, "null"], format: uuid }
+            title: { type: [string, "null"], maxLength: 80 }
+            notes: { type: [string, "null"], maxLength: 2000 }
+            caloriesEst: { type: [integer, "null"], minimum: 0 }
+
+    WorkoutExercise:
+      allOf:
+        - $ref: "#/components/schemas/SyncedRow"
+        - type: object
+          required: [workoutId, exerciseId, position]
+          properties:
+            workoutId: { type: string, format: uuid }
+            exerciseId: { type: string, format: uuid }
+            position: { type: integer, minimum: 0 }
+            notes: { type: [string, "null"], maxLength: 500 }
+
+    WorkoutSet:
+      allOf:
+        - $ref: "#/components/schemas/SyncedRow"
+        - type: object
+          required: [workoutExerciseId, position, kind]
+          properties:
+            workoutExerciseId: { type: string, format: uuid }
+            position: { type: integer, minimum: 0 }
+            kind: { type: string, enum: [warmup, working, drop, failure] }
+            reps: { type: [integer, "null"], minimum: 0, maximum: 1000 }
+            weightKg: { type: [number, "null"], minimum: 0, maximum: 9999.99 }
+            durationSeconds: { type: [integer, "null"], minimum: 0 }
+            distanceM: { type: [integer, "null"], minimum: 0 }
+            completedAt: { type: [string, "null"], format: date-time }
+            isPr: { type: boolean }
+
+    PersonalRecord:
+      allOf:
+        - $ref: "#/components/schemas/SyncedRow"
+        - type: object
+          required: [exerciseId, kind, value, achievedAt]
+          properties:
+            exerciseId: { type: string, format: uuid }
+            kind: { type: string, enum: [max_weight, e1rm, max_reps_at_weight, max_duration] }
+            value: { type: number }
+            setId: { type: [string, "null"], format: uuid }
+            achievedAt: { type: string, format: date-time }
+
+    UserExerciseSetting:
+      allOf:
+        - $ref: "#/components/schemas/SyncedRow"
+        - type: object
+          required: [exerciseId]
+          properties:
+            exerciseId: { type: string, format: uuid }
+            restSeconds: { type: [integer, "null"], minimum: 0, maximum: 1800 }
+            repMin: { type: [integer, "null"] }
+            repMax: { type: [integer, "null"] }
+            incrementKg: { type: [number, "null"], minimum: 0 }
+
+    SyncEntity:
+      type: string
+      enum: [workout, workout_exercise, set, personal_record, user_exercise_setting]
+
+    SyncChange:
+      type: object
+      required: [changeId, entity, record]
+      properties:
+        changeId: { type: string, format: uuid }
+        entity: { $ref: "#/components/schemas/SyncEntity" }
+        record:
+          oneOf:
+            - $ref: "#/components/schemas/Workout"
+            - $ref: "#/components/schemas/WorkoutExercise"
+            - $ref: "#/components/schemas/WorkoutSet"
+            - $ref: "#/components/schemas/PersonalRecord"
+            - $ref: "#/components/schemas/UserExerciseSetting"
+          description: Shape selected by `entity`.
+
+    PushRequest:
+      type: object
+      required: [changes]
+      properties:
+        changes:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { $ref: "#/components/schemas/SyncChange" }
+
+    PushResult:
+      type: object
+      required: [applied, skipped, rejected]
+      properties:
+        applied: { type: array, items: { type: string, format: uuid } }
+        skipped:
+          type: array
+          description: Change IDs already applied earlier (safe to drop from the outbox).
+          items: { type: string, format: uuid }
+        rejected:
+          type: array
+          items:
+            type: object
+            required: [changeId, code]
+            properties:
+              changeId: { type: string, format: uuid }
+              code: { $ref: "#/components/schemas/ErrorCode" }
+              message: { type: string }
+
+    PullResult:
+      type: object
+      required: [cursor, hasMore, workouts, workoutExercises, sets, personalRecords, userExerciseSettings]
+      properties:
+        cursor: { type: integer, format: int64, description: Pass as `since` on the next pull. }
+        hasMore: { type: boolean }
+        fullResyncRequired:
+          type: boolean
+          description: True if `since` is older than the 90-day tombstone window; the app must download everything with since=0.
+        workouts: { type: array, items: { $ref: "#/components/schemas/Workout" } }
+        workoutExercises: { type: array, items: { $ref: "#/components/schemas/WorkoutExercise" } }
+        sets: { type: array, items: { $ref: "#/components/schemas/WorkoutSet" } }
+        personalRecords: { type: array, items: { $ref: "#/components/schemas/PersonalRecord" } }
+        userExerciseSettings: { type: array, items: { $ref: "#/components/schemas/UserExerciseSetting" } }
+
+    CreateImportRequest:
+      type: object
+      required: [source, fileName, contentType]
+      properties:
+        source: { type: string, enum: [hevy, strong, csv] }
+        fileName: { type: string, maxLength: 200 }
+        contentType: { type: string, enum: [text/csv, application/json] }
+
+    CreateImportResponse:
+      type: object
+      required: [import, uploadUrl, uploadExpiresAt]
+      properties:
+        import: { $ref: "#/components/schemas/Import" }
+        uploadUrl: { type: string, format: uri, description: Signed Cloud Storage URL for HTTP PUT (max 20 MB). }
+        uploadExpiresAt: { type: string, format: date-time }
+
+    Import:
+      type: object
+      required: [id, source, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [hevy, strong, csv] }
+        status: { type: string, enum: [uploaded, parsing, needs_review, importing, done, failed] }
+        workoutsFound: { type: [integer, "null"] }
+        matched: { type: [integer, "null"] }
+        unmatched: { type: [integer, "null"] }
+        error: { type: [string, "null"] }
+        items:
+          type: array
+          items:
+            type: object
+            required: [sourceName, occurrences]
+            properties:
+              sourceName: { type: string }
+              exerciseId: { type: [string, "null"], format: uuid }
+              matchConfidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+              occurrences: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    ImportMatchesRequest:
+      type: object
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          items:
+            type: object
+            required: [sourceName, exerciseId]
+            properties:
+              sourceName: { type: string }
+              exerciseId:
+                type: [string, "null"]
+                format: uuid
+                description: Null skips this exercise name.
+
+    Access:
+      type: object
+      required: [state, source, showPaywall, consentRequired, credits]
+      properties:
+        state:
+          type: string
+          enum: [none, trial, active, grace, billing_issue, cancelled_active, grant, paused, blocked]
+        source: { type: string, enum: [store, grant, none] }
+        showPaywall: { type: boolean }
+        consentRequired: { type: boolean, description: True if `health_ai` consent is missing. }
+        isGuest: { type: boolean, description: Guests must link an account before purchasing. }
+        plan:
+          oneOf:
+            - type: object
+              required: [productId, period, store]
+              properties:
+                productId: { type: string }
+                period: { type: string, description: ISO 8601 duration of the billing period }
+                store: { type: string, enum: [app_store, play_store] }
+            - type: "null"
+        periodEndAt: { type: [string, "null"], format: date-time }
+        willRenew: { type: boolean }
+        grantEndsAt: { type: [string, "null"], format: date-time }
+        credits: { $ref: "#/components/schemas/CreditsToday" }
+        checkedAt: { type: string, format: date-time }
+
+    CreditsToday:
+      type: object
+      required: [dailyAllowance, usedToday, remainingToday, resetsAt]
+      properties:
+        dailyAllowance: { type: integer }
+        usedToday: { type: integer }
+        remainingToday: { type: integer }
+        resetsAt: { type: string, format: date-time, description: "Next local midnight, in UTC." }
+
+    Companion:
+      type: object
+      required: [name, emoji, personaPresetId, tone]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 24 }
+        emoji: { type: string, maxLength: 16 }
+        personaPresetId: { type: string, format: uuid }
+        tone: { type: integer, minimum: 0, maximum: 100, description: "0 = gentle, 100 = tough" }
+
+    PersonaPreset:
+      type: object
+      required: [id, key, name, description]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, examples: [coach, hype_friend, calm_mentor, drill_sergeant] }
+        name: { type: string }
+        description: { type: string }
+        sampleLines: { type: array, items: { type: string } }
+
+    ChatMessage:
+      type: object
+      required: [id, role, kind, content, cards, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [user, assistant, system_notice] }
+        kind: { type: string, enum: [chat, proactive, voice_log, photo] }
+        content: { type: string }
+        hasPhoto: { type: boolean }
+        cards: { type: array, items: { $ref: "#/components/schemas/Card" } }
+        replyToId: { type: [string, "null"], format: uuid }
+        status: { type: string, enum: [streaming, complete, failed, blocked] }
+        creditsCharged: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    MessagePage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ChatMessage" } }
+        nextCursor: { type: [string, "null"] }
+
+    SendMessageRequest:
+      type: object
+      required: [id, kind, content]
+      properties:
+        id: { type: string, format: uuid, description: Generated by the app; makes retries safe. }
+        kind: { type: string, enum: [chat, voice_log, photo] }
+        content: { type: string, maxLength: 2000 }
+        photoId: { type: [string, "null"], format: uuid }
+        context:
+          type: object
+          description: Set when sent from inside a workout (mic or Ask coach).
+          properties:
+            workoutId: { type: [string, "null"], format: uuid }
+            exerciseId: { type: [string, "null"], format: uuid }
+            intent:
+              type: [string, "null"]
+              enum: [pain, form_cues, swap, machine_taken, log_set, null]
+
+    Card:
+      oneOf:
+        - $ref: "#/components/schemas/PlanCard"
+        - $ref: "#/components/schemas/LogCard"
+        - $ref: "#/components/schemas/MemoryChip"
+      discriminator:
+        propertyName: type
+        mapping:
+          plan: "#/components/schemas/PlanCard"
+          log: "#/components/schemas/LogCard"
+          memory: "#/components/schemas/MemoryChip"
+
+    PlanCard:
+      type: object
+      required: [type, id, title, status, exercises]
+      properties:
+        type: { type: string, const: plan }
+        id: { type: string, format: uuid }
+        title: { type: string }
+        estimatedMinutes: { type: [integer, "null"] }
+        status: { type: string, enum: [proposed, started, dismissed] }
+        exercises:
+          type: array
+          items:
+            type: object
+            required: [exerciseId, sets, repMin, repMax]
+            properties:
+              exerciseId: { type: string, format: uuid }
+              sets: { type: integer }
+              repMin: { type: integer }
+              repMax: { type: integer }
+              restSeconds: { type: [integer, "null"] }
+              note: { type: [string, "null"] }
+              caution:
+                type: [string, "null"]
+                description: Set when the exercise conflicts with an injury memory; an alternative is suggested.
+              alternativeExerciseId: { type: [string, "null"], format: uuid }
+
+    LogCard:
+      type: object
+      required: [type, id, status, workout]
+      properties:
+        type: { type: string, const: log }
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [proposed, saved, dismissed] }
+        workout: { $ref: "#/components/schemas/ProposedWorkout" }
+
+    ProposedWorkout:
+      type: object
+      required: [startedAt, exercises]
+      properties:
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        exercises:
+          type: array
+          items:
+            type: object
+            required: [exerciseId, sets]
+            properties:
+              exerciseId: { type: string, format: uuid }
+              sets:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    reps: { type: [integer, "null"] }
+                    weightKg: { type: [number, "null"] }
+                    durationSeconds: { type: [integer, "null"] }
+
+    MemoryChip:
+      type: object
+      required: [type, id, memoryId, action, text, category]
+      properties:
+        type: { type: string, const: memory }
+        id: { type: string, format: uuid }
+        memoryId: { type: string, format: uuid }
+        action: { type: string, enum: [created, updated, forgotten] }
+        text: { type: string }
+        category: { $ref: "#/components/schemas/MemoryCategory" }
+        undone: { type: boolean }
+
+    CardConfirmRequest:
+      type: object
+      properties:
+        editedWorkout:
+          $ref: "#/components/schemas/ProposedWorkout"
+          description: For log cards, the workout after the user's edits on the confirm card.
+
+    CardConfirmResult:
+      type: object
+      required: [card]
+      properties:
+        card: { $ref: "#/components/schemas/Card" }
+        workoutId: { type: [string, "null"], format: uuid, description: Workout created by saving a log or starting a plan. }
+
+    StreamDelta:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+
+    StreamCard:
+      type: object
+      required: [card]
+      properties:
+        card: { $ref: "#/components/schemas/Card" }
+
+    StreamCredits:
+      type: object
+      required: [remainingToday, resetsAt]
+      properties:
+        remainingToday: { type: integer }
+        resetsAt: { type: string, format: date-time }
+
+    StreamDone:
+      type: object
+      required: [messageId, creditsCharged]
+      properties:
+        messageId: { type: string, format: uuid }
+        creditsCharged: { type: integer }
+
+    StreamError:
+      type: object
+      required: [code]
+      properties:
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        message: { type: string }
+        resetsAt: { type: [string, "null"], format: date-time }
+
+    PhotoUpload:
+      type: object
+      required: [photoId, uploadUrl, expiresAt, maxBytes, contentType]
+      properties:
+        photoId: { type: string, format: uuid }
+        uploadUrl: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+        maxBytes: { type: integer, examples: [3000000] }
+        contentType: { type: string, const: image/jpeg }
+
+    ReportRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [unsafe, wrong, offensive, not_helpful, other] }
+        comment: { type: [string, "null"], maxLength: 1000 }
+
+    MemoryCategory:
+      type: string
+      enum: [injury, goal, equipment, preference, diet, schedule, other]
+
+    Memory:
+      type: object
+      required: [id, category, text, source, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        category: { $ref: "#/components/schemas/MemoryCategory" }
+        text: { type: string, maxLength: 500 }
+        entities: { type: array, items: { type: string } }
+        severity: { type: [string, "null"], enum: [low, medium, high, null] }
+        source: { type: string, enum: [onboarding, chat, photo, user_edit, consolidation] }
+        gymLabel: { type: [string, "null"] }
+        expiresAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    MemoryUpdate:
+      type: object
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500 }
+        category: { $ref: "#/components/schemas/MemoryCategory" }
+        severity: { type: [string, "null"], enum: [low, medium, high, null] }
+
+    HelpResponse:
+      type: object
+      required: [version, articles]
+      properties:
+        version: { type: integer }
+        articles:
+          type: array
+          items:
+            type: object
+            required: [slug, title, bodyMd]
+            properties:
+              slug: { type: string }
+              title: { type: string }
+              bodyMd: { type: string }
+              position: { type: integer }
+
+    WaitlistSignup:
+      type: object
+      required: [email, marketingConsent, turnstileToken]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        country: { type: [string, "null"], pattern: "^[A-Z]{2}$" }
+        marketingConsent: { type: boolean }
+        turnstileToken: { type: string }
+        utm:
+          type: object
+          properties:
+            source: { type: [string, "null"] }
+            campaign: { type: [string, "null"] }
+            medium: { type: [string, "null"] }
+
+    RevenueCatWebhook:
+      type: object
+      required: [api_version, event]
+      properties:
+        api_version: { type: string }
+        event:
+          type: object
+          required: [id, type, app_user_id]
+          additionalProperties: true
+          properties:
+            id: { type: string }
+            type: { type: string, examples: [INITIAL_PURCHASE, RENEWAL, CANCELLATION, BILLING_ISSUE, EXPIRATION] }
+            app_user_id: { type: string, description: Firebase user ID }
+            product_id: { type: string }
+            environment: { type: string, enum: [PRODUCTION, SANDBOX] }
+
+    ResendWebhook:
+      type: object
+      required: [type, created_at, data]
+      properties:
+        type: { type: string, examples: [email.delivered, email.bounced, email.complained] }
+        created_at: { type: string, format: date-time }
+        data:
+          type: object
+          additionalProperties: true
+          properties:
+            email_id: { type: string }

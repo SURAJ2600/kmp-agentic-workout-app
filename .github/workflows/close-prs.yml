@@ -1,0 +1,25 @@
+# This repo does not accept pull requests (see CONTRIBUTING.md). Close every new PR with a short, polite note.
+name: Close pull requests
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            await github.rest.issues.createComment({
+              owner, repo, issue_number,
+              body: 'Thanks for the thought! This repository is a read-only reference and template, so pull requests are not accepted. ' +
+                    'It is synced from a private repository. Feel free to fork it and use anything you like (MIT license). See CONTRIBUTING.md.',
+            });
+            await github.rest.pulls.update({ owner, repo, pull_number: issue_number, state: 'closed' });

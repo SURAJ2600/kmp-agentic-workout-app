@@ -1,0 +1,189 @@
+# M07 "Done when" (2): a past workout can be opened, repeated and deleted, and Today follows.
+# Cleared app → onboarded guest (test-setup shortcut, kg, 1 s rests) → Barbell Bench Press 60 kg × 12 × 3 → Today ›
+# its history row → detail "Push day", 2,160 kg volume, "3 sets · 1 exercise", three "60 kg × 12" lines → Repeat this
+# workout → the session has bench with 3 sets suggesting 62.5 kg (12 reps = top of 8–12 → +2.5 kg, 8 reps) → 3 sets
+# → Finish → Today "2 sessions", 3,660 kg (2,160 + 3 × 62.5 × 8), 2 history rows → the newest row → its lines say
+# "62.5 kg × 8" → ⋯ › Delete → "Delete this workout?" (the owner's copy) → Delete → back on Today: "1 session",
+# 2,160 kg, one history row.
+#   maestro --device <id> test e2e/mobile/flows/history_repeat_delete.yaml
+# Offline is fine. Android dark during milestones; same ids on iOS (M19).
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: History - repeat and delete
+tags: [today, history]
+---
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: "1"
+- startRecording: history-repeat-delete
+
+# 1. One workout: bench 60 kg × 12 × 3.
+- runFlow: subflows/open_bench_detail.yaml
+- runFlow:
+    file: subflows/log_bench_60x12.yaml
+    env:
+      SETS: 3
+      SHOT: history-first
+
+# 2. Today › its history row → the detail matches what was logged.
+- tapOn: Today
+- extendedWaitUntil:
+    visible:
+      id: today_week_sessions
+      text: 1 session
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: today_history_row
+    direction: DOWN
+- tapOn:
+    id: today_history_row
+- extendedWaitUntil:
+    visible:
+      id: history_detail_repeat
+    timeout: 10000
+- assertVisible: Push day
+- assertVisible: '.*2,160.*'
+- assertVisible: '.*kg volume.*'
+- assertVisible: 3 sets · 1 exercise
+- assertVisible: Barbell Bench Press - Medium Grip
+- assertVisible:
+    text: 60 kg × 12
+    index: 2
+- takeScreenshot: history-detail
+
+# 3. Repeat: a new session with bench and 3 planned sets, the next weight suggested.
+- tapOn:
+    id: history_detail_repeat
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- assertVisible:
+    id: session_exercise_name
+    text: Barbell Bench Press - Medium Grip
+- assertVisible:
+    text: '62\.5'
+    childOf:
+      id: session_weight_value
+- assertVisible:
+    text: '8'
+    childOf:
+      id: session_reps_value
+- assertVisible:
+    id: session_set_check
+    index: 2
+- assertNotVisible:
+    id: session_set_check
+    index: 3
+- takeScreenshot: history-repeat-session
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 0
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 1
+- runFlow:
+    file: subflows/complete_set.yaml
+    env:
+      ROW: 2
+- tapOn:
+    id: session_finish
+- runFlow:
+    when:
+      visible:
+        id: finish_confirm
+    commands:
+      - tapOn:
+          id: finish_confirm
+- extendedWaitUntil:
+    visible:
+      id: summary_screen
+    timeout: 10000
+- assertVisible: '.*1,500.*' # 3 × 62.5 × 8
+- takeScreenshot: history-repeat-summary
+- tapOn:
+    id: summary_done
+- runFlow:
+    when:
+      visible:
+        id: notif_prompt_not_now
+    commands:
+      - tapOn:
+          id: notif_prompt_not_now
+
+# 4. Today counts both.
+# Done returns to the screen the workout started from (the old workout's detail): back to Today like a user would.
+- runFlow:
+    when:
+      visible:
+        id: history_detail_repeat
+    commands:
+      - back
+- extendedWaitUntil:
+    visible:
+      id: today_screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: today_week_sessions
+      text: 2 sessions
+    timeout: 10000
+- assertVisible:
+    id: today_week_volume
+    text: 3,660 kg
+- scrollUntilVisible:
+    element:
+      id: today_history_row
+      index: 1
+    direction: DOWN
+- takeScreenshot: history-today-two
+
+# 5. The newest row is the repeat → ⋯ › Delete → confirm.
+- tapOn:
+    id: today_history_row
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: history_detail_repeat
+    timeout: 10000
+- assertVisible:
+    text: 62.5 kg × 8
+    index: 2
+- assertVisible: '.*1,500.*'
+- tapOn:
+    id: history_detail_menu
+- tapOn:
+    id: history_detail_delete
+- extendedWaitUntil:
+    visible:
+      id: history_delete_confirm
+    timeout: 5000
+- assertVisible: Delete this workout?
+- assertVisible: It’s removed from your history and stats on all your devices. This can’t be undone.
+- assertVisible: Cancel
+- takeScreenshot: history-delete-dialog
+- tapOn:
+    id: history_delete_confirm
+
+# 6. Back on Today: only the first workout is left.
+- extendedWaitUntil:
+    visible:
+      id: today_week_sessions
+      text: 1 session
+    timeout: 10000
+- assertVisible:
+    id: today_week_volume
+    text: 2,160 kg
+- scrollUntilVisible:
+    element:
+      id: today_history_row
+    direction: DOWN
+- assertNotVisible:
+    id: today_history_row
+    index: 1
+- takeScreenshot: history-today-after-delete
+- stopRecording

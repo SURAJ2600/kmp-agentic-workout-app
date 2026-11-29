@@ -1,0 +1,16 @@
+# Fresh install → the three welcome pages → "Get started" → onboarding skipped (subflows/finish_onboarding.yaml):
+# the user is now a guest (Firebase anonymous) on Today. clearState wipes the app's data; on iOS the Keychain
+# survives it, so the app's first-run reset signs the old Firebase user out (FirstRunKeychainReset.swift). Called
+# with runFlow from the auth flows, the smoke test and the catalog/M05 flows.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- runFlow: fresh_launch.yaml
+- tapOn:
+    id: welcome_next
+- tapOn:
+    id: welcome_next
+- tapOn:
+    id: welcome_get_started
+- runFlow: finish_onboarding.yaml
+# Today with the local server's version = the guest session started and the server answered.
+- runFlow: server_version.yaml

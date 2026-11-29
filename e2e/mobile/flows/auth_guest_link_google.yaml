@@ -1,0 +1,16 @@
+# M02 Done-when: a guest saves their progress with Google and keeps the same Firebase user id. Locally Google is
+# faked by the "Emulator account" dialog on the Auth emulator (real Google sign-in arrives in M19).
+# scripts/e2e.sh then checks Postgres: identity.users has that id with auth_provider 'google'
+# (e2e/mobile/scripts/assert-user.sh e2e-google-<RUN_ID>@example.test google).
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Auth - guest links Google
+tags: [auth]
+---
+- evalScript: "${output.email = 'e2e-google-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/link_idp.yaml
+    env:
+      PROVIDER: google
+      LABEL: Google
+      EMAIL: ${output.email}
+- takeScreenshot: account-google

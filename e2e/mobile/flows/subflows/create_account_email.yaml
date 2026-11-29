@@ -1,0 +1,48 @@
+# From a guest's Profile › Account: Save your progress → Continue with email → Create account (email, password) → One last
+# step (16+ and Terms ticked) → the account shows the email. env: EMAIL, PASSWORD
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- tapOn:
+    id: account_save_progress
+- assertVisible:
+    id: save_progress_sheet
+- takeScreenshot: save-progress-email
+- tapOn:
+    id: save_progress_email
+
+- assertVisible:
+    id: auth_create_account
+- tapOn:
+    id: auth_email
+- inputText: ${EMAIL}
+# iOS: a hidden "new password" field gets iOS's strong-password AutoFill, which swallows Maestro's fast typing after
+# the first letter. Showing the password first (a normal user choice) types into a plain field instead.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: Show password
+- tapOn:
+    id: auth_password
+- inputText: ${PASSWORD}
+# Android: hide the keyboard so the button is reachable. iOS: Maestro's hideKeyboard fails on SwiftUI forms, and
+# the button already rides above the keyboard.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- takeScreenshot: create-account
+- tapOn:
+    id: auth_create_account
+
+- runFlow: accept_consent.yaml
+- runFlow: open_account.yaml
+- extendedWaitUntil:
+    visible:
+      id: account_signed_in_as
+      text: ${EMAIL}
+    timeout: 20000
+- assertVisible:
+    id: account_provider
+    text: Email and password

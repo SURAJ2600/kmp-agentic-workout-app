@@ -1,0 +1,31 @@
+# Gets a new user through onboarding (M04) without answering: "Skip" on every question and "Not now" on the
+# health-consent screen, so the app opens on Today. For flows that are about something else (M02 auth, M03 catalog,
+# M05 …); onboarding itself is tested by onboarding_guest_full / onboarding_decline_profile. Works offline too
+# (catalog_browse_offline): the answers wait on the phone and nothing here needs the server.
+# The consent screen is skipped by the app when the health consent is already current; then the loop simply skips
+# the injury and body-stats questions as well.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- extendedWaitUntil:
+    visible:
+      id: onboarding_screen
+    timeout: 20000
+- repeat:
+    while:
+      visible:
+        id: onboarding_skip
+    times: 6
+    commands:
+      - tapOn:
+          id: onboarding_skip
+- runFlow:
+    when:
+      visible:
+        id: health_consent_not_now
+    commands:
+      - tapOn:
+          id: health_consent_not_now
+- extendedWaitUntil:
+    visible:
+      id: today_screen
+    timeout: 20000

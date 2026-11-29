@@ -1,0 +1,161 @@
+# M06 "Done when": a workout logged offline on one phone reaches the server, and a second phone signed in to the same
+# account sees it and gets the right next weight. One emulator plays both phones: clearState is "phone B" (D5).
+#   PHASE=a     phone A: guest (online, kg) → create an email account → airplane mode ON → Barbell Bench Press
+#               60 kg × 12 × 3 → Finish → Account says "Not backed up yet — you’re offline" → airplane OFF →
+#               "Last backed up just now"
+#   PHASE=b     phone B: cleared app → sign in to the same account (test-setup shortcut, email + password) → Account
+#               "Last backed up …" (the pull ran) → Today "1 session", 2,160 kg, push row "Chest, shoulders: 3 sets", one
+#               history row "Push day" (M07; before Workouts is ever opened) → bench detail "Last time 60 × 12" →
+#               starting it suggests 62.5 kg
+#   no PHASE    both, one after the other (what scripts/e2e.sh runs; it checks the server with assert-sync.sh after)
+# e2e/mobile/scripts/sync-e2e.sh runs a → assert-sync.sh (the rows are on the server) → b, recorded. By hand:
+#   maestro --device <id> test -e PHASE=a -e RUN_ID=123 e2e/mobile/flows/sync_two_devices.yaml
+#   e2e/mobile/scripts/assert-sync.sh e2e-sync-123@example.test 1 3 60 12
+#   maestro --device <id> test -e PHASE=b -e RUN_ID=123 e2e/mobile/flows/sync_two_devices.yaml
+# The account's user id travels out in a screenshot name, uid-sync-<uid>.png. Needs the local stack
+# (./scripts/dev-up.sh). Android only (airplane mode and the test-setup shortcut); dark (the owner's speed rules).
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Sync - offline workout reaches a second phone
+tags: [sync, offline]
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+- evalScript: "${output.phase = typeof PHASE === 'undefined' ? 'both' : PHASE}"
+- evalScript: "${output.email = 'e2e-sync-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+
+# ---- phone A --------------------------------------------------------------------------------------------------
+- runFlow:
+    when:
+      true: ${output.phase == 'a' || output.phase == 'both'}
+    commands:
+      - runFlow:
+          file: subflows/test_setup.yaml
+          env:
+            UNITS: kg
+            ONLINE: "true"
+      - startRecording: sync-phone-a
+      # 1. An email account (the guest's id is kept when it becomes the account).
+      - runFlow: subflows/read_uid.yaml
+      - runFlow:
+          file: subflows/create_account_email.yaml
+          env:
+            EMAIL: ${output.email}
+            PASSWORD: e2e-Passw0rd!
+      - assertVisible:
+          id: account_uid
+          text: ${output.uid}
+      - takeScreenshot: uid-sync-${output.uid}
+      # 2. No network: 3 × 60 kg × 12 of bench press, finished.
+      - setAirplaneMode: enabled
+      - runFlow: subflows/open_bench_detail.yaml
+      - assertNotVisible:
+          id: exercise_detail_history # a new account: no "Last time" yet
+      - runFlow:
+          file: subflows/log_bench_60x12.yaml
+          env:
+            SETS: 3
+            SHOT: sync-a
+      # 3. Account shows the workout is waiting for the network.
+      - runFlow: subflows/open_account.yaml
+      - extendedWaitUntil:
+          visible:
+            id: account_last_backup
+            text: Not backed up yet — you’re offline
+          timeout: 10000
+      - takeScreenshot: sync-a-offline-line
+      # 4. Network back: the phone uploads by itself.
+      - setAirplaneMode: disabled
+      - extendedWaitUntil:
+          visible:
+            id: account_last_backup
+            text: Last backed up just now
+          timeout: 60000
+      - takeScreenshot: sync-a-backed-up
+      - stopRecording
+
+# ---- phone B --------------------------------------------------------------------------------------------------
+- runFlow:
+    when:
+      true: ${output.phase == 'b' || output.phase == 'both'}
+    commands:
+      - runFlow:
+          file: subflows/test_setup.yaml
+          env:
+            UNITS: kg
+            EMAIL: ${output.email}
+            PASSWORD: e2e-Passw0rd!
+      - startRecording: sync-phone-b
+      # 5. Same account on a cleared phone; the first sync downloads the workout.
+      - runFlow: subflows/open_account.yaml
+      - assertVisible:
+          id: account_signed_in_as
+          text: ${output.email}
+      - assertNotVisible:
+          id: ownership_sheet # nothing on this phone to ask about
+      - extendedWaitUntil:
+          visible:
+            id: account_last_backup
+            text: 'Last backed up.*'
+          timeout: 30000
+      - takeScreenshot: sync-b-account
+      # M07: Today on phone B counts the pulled workout and lists it in History. Workouts has NOT been opened on
+      # this phone yet: the split and muscles come from the catalog seeded at app start (QA bug 1).
+      - tapOn: Today
+      - extendedWaitUntil:
+          visible:
+            id: today_week_sessions
+            text: 1 session
+          timeout: 15000
+      - assertVisible:
+          id: today_week_volume
+          text: 2,160 kg
+      - scrollUntilVisible:
+          element:
+            id: today_muscle_row_push
+          direction: DOWN
+      - assertVisible: # read as one sentence (content description)
+          id: today_muscle_row_push
+          text: 'Chest, shoulders: 3 sets'
+      - scrollUntilVisible:
+          element:
+            id: today_history_row
+          direction: DOWN
+      - assertVisible:
+          text: Push day
+          childOf:
+            id: today_history_row
+      - assertNotVisible:
+          id: today_history_row
+          index: 1
+      - takeScreenshot: sync-b-today
+      # 6. Bench detail: "Last time 60 × 12" from phone A's workout.
+      - runFlow: subflows/open_bench_detail.yaml
+      - scrollUntilVisible: # the line sits under the numbered steps
+          element:
+            id: exercise_detail_history
+          direction: DOWN
+          timeout: 20000
+      - assertVisible:
+          id: exercise_detail_history
+          text: '.*Last time 60.*12.*'
+      - takeScreenshot: sync-b-detail-history
+      # 7. Starting it: 12 reps was the top of the range, so 2.5 kg more.
+      - tapOn:
+          id: exercise_detail_add
+      - extendedWaitUntil:
+          visible:
+            id: session_complete_set
+          timeout: 10000
+      - assertVisible:
+          text: '62\.5'
+          childOf:
+            id: session_weight_value
+      - assertVisible:
+          id: session_hint
+          text: '.*Last time 60 × 12.*'
+      - takeScreenshot: sync-b-suggestion
+      - stopRecording

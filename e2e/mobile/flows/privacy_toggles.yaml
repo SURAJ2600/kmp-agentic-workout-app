@@ -1,0 +1,48 @@
+# M17: Privacy & data's consent switches are opt-in and stick.
+# A new guest opens Profile → Privacy & data: the four switches show and analytics, ad tracking and marketing are off.
+# Usage analytics on → the app is stopped and opened again → it is still on (the choice reached the server and the
+# screen reads the history again). Android, dark. Needs the local stack (./scripts/dev-up.sh).
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Privacy - analytics on survives a restart
+tags: [privacy]
+---
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      ONLINE: "true"
+- startRecording: privacy-toggles
+- runFlow: subflows/open_privacy.yaml
+- assertVisible: AI use of health details
+- assertVisible: Usage analytics
+- assertVisible: Ad tracking
+- assertVisible: Marketing emails
+- assertVisible:
+    id: privacy_analytics_switch
+    checked: false
+- assertVisible:
+    id: privacy_ad_switch
+    checked: false
+- assertVisible:
+    id: privacy_marketing_switch
+    checked: false
+- takeScreenshot: privacy-toggles-default
+- tapOn:
+    id: privacy_analytics_switch
+- assertVisible:
+    id: privacy_analytics_switch
+    checked: true
+
+# Reopen: still on.
+- stopApp
+- launchApp
+- runFlow: subflows/open_privacy.yaml
+- extendedWaitUntil:
+    visible:
+      id: privacy_analytics_switch
+      checked: true
+    timeout: 10000
+- assertVisible:
+    id: privacy_marketing_switch
+    checked: false
+- takeScreenshot: privacy-toggles-after-restart
+- stopRecording

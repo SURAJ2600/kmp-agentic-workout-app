@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Staging and prod: HTTPS only (no cleartext http://). The dev flavor replaces this file
+     (src/dev/res/xml) to reach the local server. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

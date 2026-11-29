@@ -1,0 +1,27 @@
+# Workouts › Exercises › search "bench" → Barbell Bench Press - Medium Grip → its detail page (the "Add to workout"
+# button showing). Used by the M06 sync flows; works from any tab.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- tapOn: Workouts
+- tapOn: Exercises
+- extendedWaitUntil:
+    visible:
+      id: exercises_grid
+    timeout: 15000
+- runFlow:
+    file: exercises_search.yaml
+    env:
+      QUERY: bench
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element: '^Barbell Bench Press - Medium Grip$'
+    direction: DOWN
+- tapOn: '^Barbell Bench Press - Medium Grip$'
+- extendedWaitUntil:
+    visible:
+      id: exercise_detail_add
+    timeout: 10000

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup rules for Android 11 and lower (android:fullBackupContent).
+     yeahbuddy_secure.xml holds values encrypted with an Android Keystore key, which is never backed up:
+     a restored copy could not be decrypted, so it is left out (shared SecureStore also survives that case).
+     Keep the file name in sync with SECURE_PREFS_FILE in shared/…/security/KeystoreSecureStore.kt. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="yeahbuddy_secure.xml" />
+</full-backup-content>

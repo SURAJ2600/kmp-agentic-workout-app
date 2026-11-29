@@ -1,0 +1,51 @@
+# Guest → Profile → Account → Save your progress → Continue with <PROVIDER> → the dev-only "Emulator account" dialog (it
+# stands in for Google's/Apple's own sheet until M19) → the account shows the email and provider, with the SAME
+# Firebase user id as the guest had, after the "One last step" consents. The Done-when of M02.
+#   env: PROVIDER = google | apple, LABEL = Google | Apple (as shown in "Signed in with"), EMAIL
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+---
+- runFlow: start_guest.yaml
+- runFlow: read_uid.yaml
+- assertVisible:
+    id: account_signed_in_as
+    text: Guest
+- takeScreenshot: account-guest-${PROVIDER}
+
+- tapOn:
+    id: account_save_progress
+- assertVisible:
+    id: save_progress_sheet
+- takeScreenshot: save-progress-${PROVIDER}
+- tapOn:
+    id: save_progress_${PROVIDER}
+
+- extendedWaitUntil:
+    visible: Emulator account
+    timeout: 10000
+# iOS pre-fills a random email, and the tap can put the cursor mid-text (eraseText deletes backwards from the
+# cursor), so tap and erase twice: the second tap lands after the short leftover.
+- tapOn:
+    id: emulator_account_email
+- eraseText
+- tapOn:
+    id: emulator_account_email
+- eraseText
+- inputText: ${EMAIL}
+- tapOn:
+    id: emulator_account_continue
+
+- runFlow: accept_consent.yaml
+- runFlow: open_account.yaml
+- extendedWaitUntil:
+    visible:
+      id: account_signed_in_as
+      text: ${EMAIL}
+    timeout: 20000
+- assertVisible:
+    id: account_provider
+    text: ${LABEL}
+- assertVisible:
+    id: account_uid
+    text: ${output.uid}
+- assertNotVisible:
+    id: account_save_progress

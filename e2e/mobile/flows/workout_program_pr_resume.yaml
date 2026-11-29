@@ -1,0 +1,235 @@
+# M05: start from a program, survive the app being killed mid-rest, and celebrate a PR.
+# Guest (online, so the catalog sync brings the program) → airplane mode → Programs › Pull › Gym › Start → set 1 of
+# Bent Over Barbell Row at 40 × 10 → rest timer runs, the shade shows "Resting" with what's next → the app is killed
+# and opened again (data kept) → the mini bar is back with the rest still counting, set 1 still done → Finish →
+# an empty workout → the same exercise at 42.5 (2.5 heavier) → PR celebration → Finish → the PR in the summary.
+# Units: an online guest gets them from the phone's country (the en-US emulator → lb; offline guests stay kg), so the
+# flow types plain numbers and accepts either unit.
+#   e2e/mobile/scripts/seed-test-program.sh      (git-ignored: publishes the test "Pull" program on the local server)
+#   maestro --device <id> test e2e/mobile/flows/workout_program_pr_resume.yaml
+# No programs are bundled yet (the owner writes them in the admin panel), so without the seed the Programs list is
+# empty and this flow fails at step 1. Android only for the shade check; iOS skips it.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Workout - program, resume after kill, PR
+tags: [workout, offline, seeded]
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+- runFlow: subflows/start_guest.yaml
+- startRecording: workout-program-pr-resume
+
+# 1. Programs (the Workouts tab opens on them and syncs the catalog) → the Pull group's Gym card. Then the network
+# goes away.
+- tapOn: Workouts
+- tapOn: Programs
+# Each card is read as one label ("Pull, Gym, 4 ex · 25 min"), on the card's content.
+- extendedWaitUntil:
+    visible: 'Pull, Gym, .*'
+    timeout: 20000
+- assertVisible: 'Pull, Home, .*'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+- takeScreenshot: workout-program-list
+- tapOn: 'Pull, Gym, .*'
+- extendedWaitUntil:
+    visible:
+      id: program_detail
+    timeout: 10000
+# The Gym / Home switch: Home shows its own exercises, then back to Gym (checked).
+- tapOn: '^Home$'
+- extendedWaitUntil:
+    visible: One-Arm Dumbbell Row
+    timeout: 5000
+- tapOn: '^Gym$'
+- extendedWaitUntil:
+    visible: Bent Over Barbell Row
+    timeout: 5000
+- assertVisible:
+    id: program_variant
+    index: 0
+    checked: true
+- takeScreenshot: workout-program-detail
+- tapOn:
+    id: program_start
+
+# 2. Set 1: 40 × 10, one tap → the rest timer.
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- assertVisible:
+    id: session_exercise_name
+    text: Bent Over Barbell Row
+- tapOn:
+    id: session_weight_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "40"
+- tapOn:
+    id: session_keypad_done
+- tapOn:
+    id: session_reps_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "10"
+- tapOn:
+    id: session_keypad_done
+- tapOn:
+    id: session_complete_set
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    visible:
+      id: rest_remaining
+    timeout: 3000
+- assertVisible:
+    id: rest_next
+    text: '.*Bent Over Barbell Row, 40 (kg|lb) × 10.*'
+- takeScreenshot: workout-program-rest
+
+# 3. The rest notification (what the lock screen shows): "Resting", next set with exercise and weight.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe:
+          start: 50%, 1%
+          end: 50%, 60%
+          duration: 400
+      - extendedWaitUntil:
+          visible: Resting
+          timeout: 5000
+      - assertVisible: '.*Next: Bent Over Barbell Row, 40 (kg|lb) × 10.*'
+      - takeScreenshot: workout-program-rest-notification
+      - back
+
+# 4. The app is killed mid-rest and opened again (no clearState): the session and the rest come back.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: mini_bar
+    timeout: 15000
+- assertVisible:
+    id: mini_bar_skip # only while a rest is running
+- takeScreenshot: workout-program-resumed-mini-bar
+- tapOn:
+    id: mini_bar_expand
+- extendedWaitUntil:
+    visible:
+      id: rest_remaining
+      text: '[0-9]:[0-9]{2}'
+    timeout: 5000
+- tapOn:
+    id: rest_skip
+- assertVisible:
+    id: session_set_check
+    index: 0
+    checked: true
+- assertVisible:
+    id: session_set_check
+    index: 1
+    checked: false
+- takeScreenshot: workout-program-resumed-session
+
+# 5. Finish with sets left → confirm → summary → Done.
+- tapOn:
+    id: session_finish
+- extendedWaitUntil:
+    visible:
+      id: finish_confirm
+    timeout: 5000
+- tapOn:
+    id: finish_confirm
+- extendedWaitUntil:
+    visible:
+      id: summary_screen
+    timeout: 10000
+- assertNotVisible:
+    id: summary_pr # the first time sets the baseline: nothing to beat
+- tapOn:
+    id: summary_done
+
+# 6. Empty workout → the same exercise, 2.5 heavier → PR.
+- tapOn: Workouts
+- tapOn:
+    id: workouts_add
+- extendedWaitUntil:
+    visible:
+      id: session_add_exercise
+    timeout: 10000
+- tapOn:
+    id: session_add_exercise
+- extendedWaitUntil:
+    visible:
+      id: add_swap_search
+    timeout: 5000
+- tapOn:
+    id: add_swap_search
+- inputText: Bent Over Barbell Row
+- tapOn:
+    text: '^Bent Over Barbell Row$'
+    childOf:
+      id: add_swap_result
+- extendedWaitUntil:
+    visible:
+      id: session_complete_set
+    timeout: 10000
+- tapOn:
+    id: session_weight_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "42.5"
+- tapOn:
+    id: session_keypad_done
+- tapOn:
+    id: session_reps_value
+- tapOn:
+    id: session_keypad_field
+- eraseText
+- inputText: "10"
+- tapOn:
+    id: session_keypad_done
+# The celebration shows for 4 s; finding a button by id costs Maestro ~3 s (a full screen dump), so the PR set is
+# tapped by position: Complete set is the full-width button at the bottom (checked visible just before).
+- assertVisible:
+    id: session_complete_set
+- tapOn:
+    point: 50%, 93%
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    visible:
+      id: pr_celebration
+    timeout: 3000
+- takeScreenshot: workout-program-pr-celebration
+- tapOn:
+    id: rest_skip
+- tapOn:
+    id: session_finish
+- runFlow:
+    when:
+      visible:
+        id: finish_confirm
+    commands:
+      - tapOn:
+          id: finish_confirm
+- extendedWaitUntil:
+    visible:
+      id: summary_screen
+    timeout: 10000
+- assertVisible:
+    id: summary_pr
+- assertVisible: '(?s).*Bent Over Barbell Row.*'
+- takeScreenshot: workout-program-pr-summary
+- stopRecording
+- tapOn:
+    id: summary_done

@@ -1,0 +1,44 @@
+# The three welcome pages (s-welcome-1…3), each found by its title; "Skip" starts as a guest; "I already have an
+# account" opens Sign in, and Back returns to the welcome pages. A guest goes through onboarding (skipped) to Today.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Auth - welcome pages
+tags: [auth]
+---
+- runFlow: subflows/fresh_launch.yaml
+- assertVisible: Log a set in three seconds.
+- assertVisible:
+    id: welcome_skip
+- assertVisible:
+    id: welcome_have_account
+- takeScreenshot: welcome-1
+- tapOn:
+    id: welcome_next
+- assertVisible: A coach that remembers you.
+- takeScreenshot: welcome-2
+- tapOn:
+    id: welcome_next
+- assertVisible: Train around what hurts.
+- assertVisible:
+    id: welcome_get_started
+- takeScreenshot: welcome-3
+
+# "I already have an account" → Sign in; Back → the welcome pages again.
+- tapOn:
+    id: welcome_have_account
+- assertVisible: Welcome back
+- assertVisible:
+    id: auth_sign_in
+- takeScreenshot: sign-in
+- tapOn: Back # the screen's own Back button (Maestro's `back` is Android-only)
+- assertVisible:
+    id: welcome_have_account
+- assertNotVisible:
+    id: auth_sign_in
+
+# Skip (from page 1) → a guest → onboarding → Today.
+- runFlow: subflows/fresh_launch.yaml
+- tapOn:
+    id: welcome_skip
+# A new guest answers the M04 onboarding questions first (skipped here), then Today.
+- runFlow: subflows/finish_onboarding.yaml
+- runFlow: subflows/server_version.yaml

@@ -1,0 +1,148 @@
+# M11: undo, reopen, edit, delete and delete all.
+# "Remember I'm vegetarian" → chip → Undo → "Undone" → the app is stopped and opened again → the chip comes back from
+# history without Undo → Profile → Memory has no Diet group → "I have no barbell" → the viewer edits it (text +
+# category), deletes it, and "Delete all memory" empties the list.
+# Same local setup as memory_knee_plan (e2e/mobile/scripts/memory-e2e.sh). Android, dark. Needs S3a/S3b merged.
+appId: "${typeof APP_ID === 'undefined' ? 'app.yeahbuddy.dev' : APP_ID}"
+name: Memory - undo survives a restart, viewer edit, delete, delete all
+tags: [memory]
+---
+- evalScript: "${output.email = 'e2e-memory-undo-' + (typeof RUN_ID === 'undefined' ? Date.now() : RUN_ID) + '@example.test'}"
+- runFlow:
+    file: subflows/test_setup.yaml
+    env:
+      UNITS: kg
+      REST: 5
+      ONLINE: "true"
+- startRecording: memory-undo-edit
+- runFlow:
+    file: subflows/companion_bolt.yaml
+    env:
+      EMAIL: ${output.email}
+- takeScreenshot: uid-memory-undo-${output.uid}
+
+# 1. Save, then Undo.
+- runFlow:
+    file: subflows/chat_send.yaml
+    env:
+      TEXT: Remember I'm vegetarian
+- extendedWaitUntil:
+    visible:
+      id: chat_memory_undo
+    timeout: 20000
+- tapOn:
+    id: chat_memory_undo
+- extendedWaitUntil:
+    visible: Undone
+    timeout: 10000
+- assertNotVisible:
+    id: chat_memory_undo
+- takeScreenshot: memory-undone
+
+# 2. Reopen: history brings the chip back with the server's state (no Undo).
+- stopApp
+- launchApp
+- tapOn:
+    id: tab_companion
+- extendedWaitUntil:
+    visible:
+      id: chat_message_user
+    timeout: 20000
+- assertNotVisible:
+    id: chat_memory_undo
+- takeScreenshot: memory-after-reopen
+
+# 3. The viewer has no Diet group.
+- tapOn:
+    id: tab_profile
+- scrollUntilVisible:
+    element:
+      id: profile_memory_row
+    direction: DOWN
+- tapOn:
+    id: profile_memory_row
+- extendedWaitUntil:
+    visible:
+      id: memory_empty
+    timeout: 15000
+- assertNotVisible:
+    id: memory_group_diet
+- back
+
+# 4. Save the gear fact, then edit, delete and delete all in the viewer.
+- tapOn:
+    id: tab_companion
+- runFlow:
+    file: subflows/chat_send.yaml
+    env:
+      TEXT: I have no barbell
+- extendedWaitUntil:
+    visible:
+      text: "Saved: .*barbell.*"
+    timeout: 20000
+- runFlow:
+    file: subflows/chat_send.yaml
+    env:
+      TEXT: My left knee is injured
+- extendedWaitUntil:
+    visible:
+      text: "Saved: .*knee.*"
+    timeout: 20000
+- tapOn:
+    id: tab_profile
+- scrollUntilVisible:
+    element:
+      id: profile_memory_row
+    direction: DOWN
+- tapOn:
+    id: profile_memory_row
+- extendedWaitUntil:
+    visible:
+      id: memory_group_equipment
+    timeout: 15000
+- takeScreenshot: memory-viewer-two
+- tapOn:
+    id: memory_item_edit
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: memory_edit_sheet
+    timeout: 5000
+- assertVisible:
+    id: memory_edit_save
+    enabled: false
+- tapOn:
+    id: memory_edit_text
+- eraseText: 300
+- inputText: No barbell at home, dumbbells only
+- hideKeyboard
+- tapOn:
+    id: memory_edit_save
+- extendedWaitUntil:
+    notVisible:
+      id: memory_edit_sheet
+    timeout: 10000
+- assertVisible: No barbell at home, dumbbells only
+- assertVisible: "Edited by you, \\d{1,2} \\w{3}"
+- takeScreenshot: memory-edited
+- tapOn:
+    id: memory_item_delete
+    index: 1
+- extendedWaitUntil:
+    notVisible: No barbell at home, dumbbells only
+    timeout: 10000
+- assertNotVisible:
+    id: memory_group_equipment
+- tapOn:
+    id: memory_clear_all
+- assertVisible: Delete everything your coach remembers?
+- tapOn:
+    id: memory_clear_confirm
+- extendedWaitUntil:
+    visible:
+      id: memory_empty
+    timeout: 10000
+- assertNotVisible:
+    id: memory_clear_all
+- takeScreenshot: memory-cleared
+- stopRecording

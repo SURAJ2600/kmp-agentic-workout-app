@@ -1,0 +1,2211 @@
+
+=== PAGE 1 ===
+Intelligent Workout Logger — System Design
+Nov 16, 2026 · ​the owner · Companion to the V1 PRD
+Goals and constraints
+This document describes how the V1 product in the PRD is built: the apps, the backend,
+the data, the AI pipeline and the Google Cloud setup. It favors boring, managed
+technology that one person can run, and it keeps every moving part visible because
+learning the full stack is an explicit goal.
+Design goals
+Logging works offline and feels instant; the server is never in the path of ticking a set.
+Money and access are always correct: no paying user is locked out, no unpaid user
+gets the companion, and every change is traceable.
+AI spend is bounded per user per day and per platform per day, and every call is
+costed.
+Models can be swapped per task without an app release.
+One person can deploy, monitor and recover the system.
+Constraints
+Intelligent Workout Logger — System Design
+Page 1 of 52
+
+=== PAGE 2 ===
+Non-goals for V1
+Multi-region failover or 99.99% availability; the target is 99.5% for the API.
+Real-time multi-device sync (sync on open and on change is enough).
+A user-facing web app.
+Server-side voice processing (speech-to-text runs on the phone).
+Architecture overview
+Two native apps share one Kotlin Multiplatform core that owns data, sync and business
+rules. They talk to one API service on Cloud Run. The admin panel and a worker run as
+separate Cloud Run services built from the same codebase, sharing one Postgres
+database. Everything else is a managed service.
+Constraint
+Effect on the design
+Solo developer, about 20 weeks
+Modular monolith, managed services, no
+Kubernetes, no microservices
+Learning both platforms
+Native SwiftUI and Jetpack Compose UIs on a
+shared Kotlin Multiplatform core
+Kotlin everywhere
+Ktor backend shares models and validation with
+the apps
+Google Cloud, EU data
+One EU region (europe-west1) for compute and
+data
+Health data under GDPR
+Data minimization, explicit consent, deletion and
+export built in from day one
+Small budget
+Scale-to-zero where possible; the database is the
+main fixed cost
+Intelligent Workout Logger — System Design
+Page 2 of 52
+
+=== PAGE 3 ===
+system architecture · 4 clients, 3 Cloud Run services, 5 managed services
+Component
+Responsibility
+Technology
+iOS app
+UI, platform features (speech,
+notifications, sharing, PDF)
+SwiftUI, Swift Concurrency
+Android app
+UI, platform features
+Jetpack Compose, Material 3
+Shared KMP
+core
+Models, local database, sync, rules
+engine (progression, suggestions,
+calories), API client
+Kotlin Multiplatform, SQLDelight,
+Ktor client, Koin
+API service
+Mobile API: users, catalog,
+workouts, sync, companion,
+entitlements, credits, webhooks
+Ktor (Kotlin/JVM) on Cloud Run
+Admin service
+Admin web UI
+Ktor with server-rendered HTML +
+HTMX on Cloud Run
+Intelligent Workout Logger — System Design
+Page 3 of 52
+
+=== PAGE 4 ===
+Project bootstrap
+Starting template
+1. Generate the project with the JetBrains Kotlin Multiplatform wizard
+(kmp.jetbrains.com): targets Android, iOS with "do not share UI" (so iOS uses
+SwiftUI), and Server (Ktor).
+Component
+Responsibility
+Technology
+Worker
+service
+Scheduled and queued jobs:
+reconciliation, memory upkeep,
+push, cleanup
+Ktor on Cloud Run, triggered by
+Cloud Scheduler and Cloud Tasks
+Database
+All relational data, vector search for
+memories
+Cloud SQL for PostgreSQL with
+pgvector
+Object
+storage
+Temporary gym photos, import files
+Cloud Storage
+Edge
+Custom domains and TLS (Firebase
+Hosting for the landing page and
+admin; the API on its Cloud Run
+URL at launch, a load balancer
+later)
+Firebase Hosting
+Identity
+Sign-in, guest accounts, ID tokens
+Firebase Authentication
+Billing
+Store purchases, trials,
+subscription events
+RevenueCat
+AI
+Model access for chat, vision and
+memory upkeep
+OpenRouter
+Analytics
+Product events, funnels, feature
+flags
+PostHog (EU)
+Push
+Notifications to both platforms
+Firebase Cloud Messaging (relays
+to APNs on iOS)
+Email
+Service and marketing emails,
+delivery and bounce events
+Resend (EU region) over its HTTP
+API; Mailpit locally
+Intelligent Workout Logger — System Design
+Page 4 of 52
+
+=== PAGE 5 ===
+2. Rename the generated modules to androidApp , iosApp , shared and server ,
+matching the repository layout in Mobile app architecture.
+3. Split server into server/core (config, database, auth, logging), server/modules/*
+(one per domain module), and three runnable modules: server/api , server/admin ,
+server/worker .
+4. Add infra/ (Terraform), tools/ (catalog import, webhook replay, evaluation runner)
+and web/ (landing page).
+Build setup
+Gradle version catalog ( gradle/libs.versions.toml ) pins every library and plugin
+version.
+Convention plugins in build-logic/ ( kmp-library , android-app , ktor-service )
+so each module's build file stays a few lines long.
+Gradle configuration cache and build cache on; Kotlin and Android Gradle Plugin
+versions upgraded together, deliberately, not by bots.
+Code quality: ktlint (through Spotless) and detekt for Kotlin; SwiftLint and
+SwiftFormat for Swift; a pre-commit hook runs the formatters.
+Git workflow
+Private GitHub repository; main is protected and always deployable.
+Short-lived feature branches merged by pull request, even when working alone, so CI
+runs on every change and history stays readable.
+Conventional commit messages ( feat: , fix: ) generate release notes.
+Release tags: server-2026.12.01 style for the backend, app-1.0.0 for the apps.
+Environments and app configuration
+Environment
+Backend
+Firebase /
+Google Cloud
+RevenueCat
+App
+identifiers
+dev
+Ktor on your laptop,
+Postgres in Docker
+Firebase Auth
+emulator
+Staging project
+(sandbox)
+.dev suffix
+staging
+Cloud Run in <app>-
+staging
+<app>-
+staging
+Staging project
+.staging
+suffix
+Intelligent Workout Logger — System Design
+Page 5 of 52
+
+=== PAGE 6 ===
+Android uses product flavors ( dev , staging , prod ); iOS uses build configurations
+with .xcconfig files and one GoogleService-Info.plist per configuration.
+Shared settings (environment name, Remote Config defaults, RevenueCat public SDK
+key, PostHog project key) are generated into Kotlin with BuildKonfig per flavor. These
+are public keys; no secret ever ships inside an app.
+All three apps can sit side by side on one phone, so you can test staging without
+losing your real data.
+Local development
+docker compose up starts Postgres (with the pgvector extension) and the Firebase
+Auth emulator.
+The API runs with a dev profile: Flyway migrates on start, and a seed task imports the
+exercise dataset and a sample user with three weeks of workouts.
+The Android emulator reaches the laptop at 10.0.2.2 ; the iOS simulator at
+localhost .
+AI calls use a dev OpenRouter key with a $5 spend limit, or a fake model provider for
+tests.
+RevenueCat webhooks only reach staging; locally, a script replays recorded webhook
+payloads.
+First-week checklist (week 3 of the roadmap)
+Environment
+Backend
+Firebase /
+Google Cloud
+RevenueCat
+App
+identifiers
+prod
+Cloud Run in <app>-
+prod
+<app>-prod
+Production
+project
+Store IDs
+Generate the template, add build-logic , the version catalog and code-quality tools.
+CI skeleton: build and test all modules on every pull request.
+Terraform for the staging project: Cloud Run, Cloud SQL, Artifact Registry, Secret
+Manager.
+Firebase staging project with Android and iOS apps registered, Auth and Remote
+Config on.
+"Hello world" API deployed to staging with GET /v1/config and /healthz .
+Both apps call /v1/config through the shared Ktor client and show the result.
+Intelligent Workout Logger — System Design
+Page 6 of 52
+
+=== PAGE 7 ===
+Mobile app architecture
+The shared Kotlin Multiplatform core holds everything that isn't pixels: models, the local
+database, sync, business rules and the API client. Each platform writes its own UI and thin
+platform adapters. This keeps behavior identical on both apps while you still learn SwiftUI
+and Compose properly.
+Repository layout
+app-repo/
+  shared/                 Kotlin Multiplatform (commonMain, androidMain, 
+iosMain)
+    model/                domain models and API DTOs (kotlinx.serialization)
+    db/                   SQLDelight schema and queries
+    network/              Ktor client, auth header, retries, SSE reader
+    sync/                 outbox, push/pull engine
+    rules/                progression, suggestions, PR detection, calories, 
+voice phrase parser
+    features/             one store per screen: workouts, catalog, today, 
+companion, billing, profile
+    platform/             interfaces for auth, purchases, analytics, speech, 
+notifications
+  androidApp/             Jetpack Compose UI, Android adapters
+  iosApp/                 SwiftUI UI (Xcode project), iOS adapters
+  server/                 Ktor API, admin and worker (one Gradle module per 
+service, shared libs)
+  infra/                  deployment scripts and configuration
+Start with one shared Gradle module organized by package; split it into several modules
+only if build times hurt.
+State and UI pattern
+Each screen has a store in shared code: it exposes an immutable
+StateFlow<ScreenState> and accepts intents ( onSetCompleted , onSwapExercise ).
+Android wraps a store in an androidx.lifecycle.ViewModel and collects state in
+Compose.
+Sentry wired into both apps and the server.
+Intelligent Workout Logger — System Design
+Page 7 of 52
+
+=== PAGE 8 ===
+iOS wraps a store in an @Observable class and collects with Swift concurrency. SKIE
+(Touchlab) turns Kotlin flows into Swift AsyncSequence , sealed classes into Swift
+enums and suspend functions into async calls.
+Navigation, theming and animation stay native on each platform.
+Platform SDKs (Firebase Auth, RevenueCat, PostHog, speech recognition,
+notifications) sit behind interfaces in platform/ , implemented on each side and
+injected with Koin.
+Key libraries
+Offline-first sync
+The phone's database is the source of truth for the user's own data. The server is a
+backup, a sync hub, and the companion's view of history.
+IDs are UUIDv7, generated on the phone, so records exist before the server sees
+them.
+Every synced row carries updatedAt (phone clock), serverVersion (assigned by
+the server) and a deleted flag (deletions are tombstones, not removals).
+Outbox: each local change writes a row to an outbox table in the same transaction.
+Need
+Library
+Networking
+Ktor client (OkHttp engine on Android, Darwin on
+iOS)
+Local database
+SQLDelight
+Serialization, dates
+kotlinx.serialization, kotlinx.datetime
+Dependency injection
+Koin
+Swift interop
+SKIE
+Purchases
+RevenueCat SDK (Kotlin Multiplatform version, or
+native SDKs behind an interface)
+Crash reporting
+Sentry (Kotlin Multiplatform SDK)
+Sign-in
+Firebase Auth native SDKs behind an interface
+Intelligent Workout Logger — System Design
+Page 8 of 52
+
+=== PAGE 9 ===
+Push: the sync engine sends outbox batches to POST /v1/sync/push . Each change
+has an ID, so a retried batch is applied once.
+Pull: the engine asks GET /v1/sync/pull?since=<cursor> for rows changed since its
+last server version and applies them locally.
+Conflicts: last write wins per row, in the order the server receives changes. Training
+data is almost always edited on one phone, so this is rare and acceptable.
+When it runs: on app open, a few seconds after any change when online, after a
+workout finishes, and opportunistically in the background (WorkManager on Android,
+BGTaskScheduler on iOS).
+Guest to account: linking a guest to Apple, Google or email keeps the same Firebase
+user ID, so no data moves. If a guest signs into an existing account instead, the app
+asks before uploading the guest's workouts into that account.
+Exercise catalog: a snapshot ships inside the app, then updates by catalog version
+with an ETag check, so the library works on first launch with no connection.
+Not offline: sign-in, purchases, sync and the companion. Chat history is cached locally
+for reading.
+On-device features
+Feature
+How it works
+Rest timer
+Local notification scheduled on the phone; no
+server involved
+Voice logging
+Platform speech-to-text (iOS Speech framework,
+Android SpeechRecognizer) → shared phrase
+parser for "8 at 60"; unparsed phrases go to the
+companion
+PDF reports
+Report data computed in shared code; drawn
+natively (UIGraphicsPDFRenderer on iOS,
+PdfDocument on Android); shared via the system
+share sheet
+Progression and records
+Shared rules engine runs on every set completion,
+offline
+Calorie estimates
+Shared MET formula using local body weight
+Intelligent Workout Logger — System Design
+Page 9 of 52
+
+=== PAGE 10 ===
+Backend architecture
+The backend is a modular monolith in one Gradle build. It produces three containers —
+API, admin and worker — that share domain modules and one database. Modules call each
+other through Kotlin interfaces in the same process; a module never reads another
+module's tables directly, so any module can be split out later if it ever needs to be.
+Modules
+Module
+Owns
+identity
+Users, devices, profile, consent records, account
+deletion and export
+catalog
+Exercises, media, programs, catalog versions
+training
+Workouts, exercises in a workout, sets, personal
+records, history imports
+sync
+Push and pull endpoints, change cursors,
+idempotency of changes
+companion
+Companions (persona), chat threads and
+messages, context building, tool execution,
+proactive messages
+memory
+Memory facts, embeddings, extraction, nightly
+consolidation
+ai-gateway
+Model routes per task, OpenRouter client,
+fallbacks, cost calculation, AI call log, kill switches
+billing
+Webhook intake, subscription ledger, entitlement
+state, grants and cohorts, reconciliation
+credits
+Daily credit buckets, reservations, credit ledger
+notifications
+Device tokens, scheduling, quiet hours, sending
+through FCM
+admin
+Admin users and roles, invites, audit log
+reporting
+Finance and usage aggregates for the admin
+dashboards
+Intelligent Workout Logger — System Design
+Page 10 of 52
+
+=== PAGE 11 ===
+Each module has the same three layers: routes (HTTP and validation), services (business
+rules, transactions) and repositories (SQL).
+Server libraries
+Request pipeline (API service)
+1. Cloud Run terminates TLS on the API service's HTTPS URL (later, a load balancer on
+api.<domain> ).
+2. Ktor assigns a request ID and starts a structured log entry.
+3. App Check token verified (rejects requests not coming from the real apps).
+4. Firebase ID token verified; the user ID is attached to the request.
+5. Rate limiter checks the user's per-minute budget.
+Module
+Owns
+messaging
+Email templates, automations, sends, campaigns,
+email preferences, suppressions, delivery events
+Need
+Choice
+HTTP server
+Ktor (Netty engine), with its SSE plugin for
+streamed chat
+Database access
+Exposed (DSL style) with HikariCP connection
+pooling
+Migrations
+Flyway, run as a one-off Cloud Run job before each
+deploy
+Auth
+Firebase Admin SDK to verify ID tokens and App
+Check tokens
+Google Cloud
+Client libraries for Cloud Storage (signed URLs),
+Cloud Tasks and Secret Manager
+Logging
+JSON logs to standard output, which Cloud
+Logging indexes automatically
+Errors
+Sentry server SDK
+Intelligent Workout Logger — System Design
+Page 11 of 52
+
+=== PAGE 12 ===
+6. For write requests with an Idempotency-Key , a stored response is returned if the key
+was seen before.
+7. The route validates input and calls the module service.
+8. Errors map to a standard JSON error body; the request ID is returned in a header for
+support.
+Background jobs (worker service)
+The worker exposes internal HTTP endpoints that only Cloud Scheduler and Cloud Tasks
+can call, authenticated with Google-signed identity tokens from dedicated service
+accounts.
+Job
+Trigger
+Frequency
+Billing reconciliation against
+RevenueCat
+Cloud Scheduler
+Daily
+Memory consolidation (merge,
+expire, re-embed)
+Scheduler fans out one Cloud
+Task per active user
+Nightly
+Proactive companion messages
+(check-in, nudges, comeback)
+Scheduler finds users whose
+local time matches, queues one
+task each
+Hourly
+Push delivery
+Cloud Tasks
+On demand
+Cohort and grant expiry, "ending
+soon" notices
+Cloud Scheduler
+Daily
+Account hard-delete after the 30-
+day window
+Cloud Scheduler
+Daily
+Model price refresh from
+OpenRouter
+Cloud Scheduler
+Daily
+Finance and usage aggregates
+Cloud Scheduler
+Nightly
+Temporary photo cleanup
+Cloud Storage lifecycle rule (no
+job)
+Objects deleted
+after 1 day
+Email send
+Cloud Tasks queue email
+On demand
+Intelligent Workout Logger — System Design
+Page 12 of 52
+
+=== PAGE 13 ===
+Cloud Tasks gives retries with backoff and a per-queue rate limit, so a burst of push
+messages or memory jobs can't overwhelm the database or OpenRouter.
+Data model
+One PostgreSQL database, one schema per module ( identity , catalog , training , and
+so on) so ownership is visible in every query.
+Conventions
+Primary keys are UUIDv7, except users.id , which is the Firebase user ID.
+All timestamps are timestamptz in UTC; each user's time zone is stored for local-day
+logic.
+Money is stored as integer micro-dollars ( cost_micros , 1 USD = 1,000,000) and
+credits as integers, never floats.
+Synced tables carry updated_at , server_version (from one global Postgres
+sequence) and deleted .
+Append-only tables ( subscription_events , credit_ledger , audit_log ,
+ai_calls ) are never updated or deleted by the application; a database trigger
+rejects UPDATE and DELETE on them.
+Tables
+Job
+Trigger
+Frequency
+Date-based email automations
+(access ending, free access
+ending)
+Cloud Scheduler
+Daily
+Campaign dispatch (scheduled
+campaigns, batches of 100)
+Cloud Scheduler, then one
+Cloud Task per batch
+Every 5 minutes
+Module
+Table
+Purpose
+Key columns
+identity
+users
+One row per
+account
+id, email, auth_provider,
+country, timezone, units,
+status (active, blocked,
+deleting), deleted_at
+Intelligent Workout Logger — System Design
+Page 13 of 52
+
+=== PAGE 14 ===
+Module
+Table
+Purpose
+Key columns
+identity
+user_profiles
+Onboarding
+answers
+goal, experience,
+days_per_week,
+location_type, height_cm,
+weight_kg, birth_year
+identity
+consents
+What the user
+agreed to, and
+when
+kind (health_ai, analytics,
+ad_tracking, push), granted,
+policy_version, at
+identity
+devices
+Phones a user
+signed in on
+platform, model, os_version,
+app_version, push_token,
+last_seen_at
+catalog
+exercises
+The exercise
+library
+slug, name, body_part,
+primary_muscles[],
+equipment, level, ppl_tag,
+met, instructions,
+contraindications[],
+alternatives[], status,
+featured
+catalog
+exercise_media
+Images per
+exercise
+exercise_id, url, position
+catalog
+programs,
+program_items
+Templates
+split, level, location, status;
+exercise_id, sets, rep_min,
+rep_max, rest_seconds
+catalog
+catalog_versions
+Lets apps fetch
+only changes
+version, published_at
+training
+workouts
+A session
+user_id, started_at, ended_at,
+source, program_id, notes
+training
+workout_exercises
+Exercises in a
+session
+workout_id, exercise_id,
+position
+training
+sets
+Individual sets
+workout_exercise_id, reps,
+weight_kg, duration_seconds,
+completed_at, is_pr
+Intelligent Workout Logger — System Design
+Page 14 of 52
+
+=== PAGE 15 ===
+Module
+Table
+Purpose
+Key columns
+training
+personal_records
+Best results per
+exercise
+exercise_id, kind (weight,
+e1rm, reps), value, set_id,
+achieved_at
+training
+imports
+Hevy, Strong and
+CSV imports
+source, status, matched,
+unmatched
+sync
+applied_changes
+Makes pushes
+idempotent
+change_id, user_id,
+applied_at
+companion
+companions
+The user's
+companion
+name, emoji,
+persona_preset_id, tone
+companion
+persona_presets
+Admin-managed
+personas
+name, system_prompt,
+sample_lines, active
+companion
+chat_messages
+Conversation
+history
+role, content, cards (JSON),
+ai_call_id, reported,
+created_at
+memory
+memories
+Facts the
+companion knows
+category, text, entities[],
+severity, confidence,
+source_message_id, status,
+expires_at, embedding
+(nullable vector)
+ai-gateway
+model_routes
+Which model does
+each task
+task, primary_model,
+fallback_model,
+max_cost_micros, enabled
+ai-gateway
+model_prices
+Price per model
+model,
+input_micros_per_mtok,
+output_micros_per_mtok,
+image_micros, updated_at
+ai-gateway
+ai_calls
+One row per model
+call
+user_id, task, model, attempt,
+input_tokens, output_tokens,
+cost_micros,
+credits_charged, latency_ms,
+status
+Intelligent Workout Logger — System Design
+Page 15 of 52
+
+=== PAGE 16 ===
+Module
+Table
+Purpose
+Key columns
+ai-gateway
+kill_switches
+Emergency off
+switches
+key (companion, task:photo,
+model:x), enabled, reason,
+changed_by
+billing
+store_products
+Store products
+mapped to plans
+store, product_id,
+base_plan_id, plan_name,
+period, tier, daily_credits,
+active
+billing
+subscription_events
+The subscription
+ledger
+event_id (from RevenueCat),
+user_id, type, product_id,
+event_at, period_end,
+price_micros, country, raw
+billing
+entitlement_state
+Current access,
+derived from
+ledger and grants
+source (store, grant, none),
+status, product_id,
+period_end, will_renew,
+in_grace, last_event_id
+billing
+cohorts
+Groups with free
+access
+name, starts_at, ends_at,
+duration_days, daily_credits,
+note
+billing
+grants
+Free access for a
+user (cohort or
+manual)
+user_id, cohort_id, starts_at,
+ends_at, daily_credits,
+reason, created_by,
+revoked_at
+credits
+credit_days
+One row per user
+per local day
+user_id, day, allowance, used,
+reserved
+credits
+credit_ledger
+Every credit
+movement
+day, delta, kind (reserve,
+settle, release, adjust,
+top_up), ai_call_id, admin_id,
+reason
+notifications
+notification_log
+What was sent
+kind, sent_at, status
+admin
+admin_users,
+admin_invites
+Staff accounts and
+invites
+email, role (super_admin,
+admin), status; token_hash,
+expires_at
+Intelligent Workout Logger — System Design
+Page 16 of 52
+
+=== PAGE 17 ===
+Memory retrieval in V1: a user has tens to a few hundred memories, so the companion
+gets every active injury, goal and equipment memory plus those whose entities match
+the exercises in play. The embedding column stays empty until memory counts make
+vector search worthwhile; pgvector is already available on Cloud SQL when that happens.
+Full table definitions, relationships, database roles, Cloud SQL hosting and the local
+Docker setup are in the Database Design document, which also adds the helper tables
+this overview leaves out.
+Module
+Table
+Purpose
+Key columns
+admin
+audit_log
+Every admin
+change
+admin_id, action, entity,
+before, after, reason, ip,
+created_at
+admin
+help_articles
+In-app FAQ
+slug, title, body, published
+reporting
+daily_finance,
+payouts
+Dashboard
+aggregates and
+store payouts
+day, store, tier, plan, gross,
+refunds, fees, net, ai_cost;
+period, amount_usd
+growth
+waitlist
+Landing-page
+signups
+email, country, utm_source,
+utm_campaign, consent,
+confirmed_at
+growth
+acquisition
+Where each user
+came from
+user_id, source, campaign,
+creator, offer_code,
+first_seen_at
+growth
+ad_spend
+Daily ad spend for
+cost-per-trial
+reporting
+day, channel, country,
+amount_micros
+billing
+country_tiers
+[redacted: business detail]
+country_code, tier
+Intelligent Workout Logger — System Design
+Page 17 of 52
+
+=== PAGE 18 ===
+API design
+Conventions
+JSON over HTTPS, versioned in the path ( /v1/... ). Request and response types live
+in the shared KMP model package, so the apps and server compile against the same
+classes.
+Every mobile request sends Authorization: Bearer <Firebase ID token> and X-
+Firebase-AppCheck: <token> .
+Writes that could be retried send an Idempotency-Key header (a UUID); the server
+stores the response for 24 hours and replays it for a repeated key.
+Errors use one shape: { "error": { "code": "credits_exhausted", "message":
+"...", "requestId": "..." } } with a matching HTTP status. Apps branch on
+code , never on message text.
+Lists use cursor pagination ( ?cursor=...&limit=... ).
+GET /v1/config is called at app start and returns the minimum supported app
+version, kill switches, feature flags and help-center version. Apps below the minimum
+version show an update screen.
+Rate limits: 60 requests per minute per user overall, 10 companion messages per
+minute; exceeded limits return 429 with Retry-After .
+Mobile endpoints
+Method and path
+Purpose
+GET /v1/config
+Minimum version, kill switches, flags
+POST /v1/me
+Create or update the user record after
+sign-in
+GET /v1/me, PATCH /v1/me/profile
+Read and update account and onboarding
+answers
+PUT /v1/me/consents
+Record consent choices with policy
+version
+POST /v1/me/devices
+Register device and push token
+POST /v1/me/export
+Start a data export (JSON, emailed link)
+Intelligent Workout Logger — System Design
+Page 18 of 52
+
+=== PAGE 19 ===
+Method and path
+Purpose
+DELETE /v1/me
+Start account deletion
+GET /v1/catalog?since={version}
+Exercise and program changes since a
+catalog version
+POST /v1/sync/push
+Upload outbox changes (idempotent per
+change ID)
+GET /v1/sync/pull?since={cursor}
+Download the user's changes since a
+cursor
+POST /v1/imports, POST
+/v1/imports/{id}/complete
+Get an upload URL for a Hevy/Strong/CSV
+file, then start processing
+GET /v1/access
+Companion access, plan, today's credits
+left and reset time
+POST /v1/billing/sync
+After a purchase or restore: server
+fetches the latest state from RevenueCat
+POST /v1/waitlist
+Join the waitlist from the landing page (no
+sign-in, rate-limited, bot-protected)
+GET /v1/companion, PUT /v1/companion
+Read and set name, emoji, persona, tone
+GET /v1/companion/messages?cursor=
+Chat history
+POST /v1/companion/messages
+Send a message (text, voice transcript,
+photo reference); the response is a
+server-sent event stream
+POST /v1/companion/photos
+Get a signed upload URL for a gym photo
+POST /v1/companion/cards/{id}/confirm
+Save a proposed log or start a proposed
+workout
+POST /v1/companion/messages/{id}/report
+Report a reply
+GET /v1/memories, PATCH /v1/memories/{id},
+DELETE /v1/memories/{id}, DELETE
+/v1/memories
+View, edit, delete one or all memories
+GET /v1/help?since={version}
+Help articles
+GET /v1/me/email-preferences, PUT
+/v1/me/email-preferences
+Read and change product-news and tips
+emails (records a marketing consent)
+Intelligent Workout Logger — System Design
+Page 19 of 52
+
+=== PAGE 20 ===
+Streamed chat replies
+POST /v1/companion/messages returns text/event-stream with these events:
+If the stream drops, the app fetches the finished message from history by its client-
+generated message ID instead of resending, so a message is never charged twice.
+Other entry points
+Method and path
+Purpose
+POST /v1/me/email/verification
+Send (or resend) the verification email
+POST /v1/auth/password-reset
+Request a password-reset email (no sign-
+in; App Check required; rate-limited per
+email and device; always answers the
+same way so it can't reveal which emails
+have accounts)
+Event
+Data
+delta
+Next piece of reply text
+card
+A plan card, log confirm card or memory-saved
+chip, as JSON
+credits
+Credits left today after this message
+done
+Final message ID
+error
+Error code (e.g. credits_exhausted ,
+companion_paused , model_unavailable )
+Path
+Caller
+Auth
+POST /webhooks/revenuecat
+RevenueCat
+Shared secret in the
+Authorization header,
+compared in constant time
+/internal/jobs/* (worker
+service)
+Cloud Scheduler, Cloud
+Tasks
+Google-signed identity
+token; the service doesn't
+allow unauthenticated calls
+Intelligent Workout Logger — System Design
+Page 20 of 52
+
+=== PAGE 21 ===
+Identity and authentication
+Mobile users
+1. First launch: the app signs in anonymously with Firebase Auth, so a guest already has
+a stable user ID.
+2. Upgrade: when the user chooses Apple, Google or email, the app links that credential
+to the anonymous user. The user ID stays the same, so local and synced data need no
+migration.
+3. Credential already used: if the Apple/Google account already belongs to another
+user, the app signs into that account and asks whether to upload the guest's workouts
+into it.
+4. Server record: after any sign-in the app calls POST /v1/me , which creates or updates
+the users row from the verified token.
+5. Tokens: Firebase ID tokens last one hour and the SDK refreshes them; the Ktor client
+asks the platform adapter for a current token on each request.
+6. Verification: the API verifies every ID token with the Firebase Admin SDK (signature,
+expiry, audience). Revocation is checked only on sensitive calls (export, delete, billing
+sync), because that check costs an extra round trip.
+7. Firebase setting: one account per email address, so Apple and Google sign-ins with
+the same email link instead of duplicating.
+Path
+Caller
+Auth
+Admin web routes (admin
+service)
+Staff browsers
+Firebase session cookie plus
+admin role check
+POST /webhooks/email
+Email provider (delivered,
+bounced, complained)
+Resend's Svix signature
+headers, verified before
+processing
+GET and POST
+/email/unsubscribe?token=
+Anyone clicking an
+unsubscribe link; mail
+apps' one-click
+unsubscribe
+Signed token (HMAC of user
+ID and list), no sign-in
+Intelligent Workout Logger — System Design
+Page 21 of 52
+
+=== PAGE 22 ===
+App Check
+Firebase App Check proves requests come from the genuine apps: App Attest on iOS,
+Play Integrity on Android, and a debug provider for development builds. Run it in
+monitoring mode during beta, then enforce it on the API before launch. It blocks scripted
+abuse of the companion endpoints that would otherwise spend AI budget.
+Admin users
+Staff sign in to the admin service with Google sign-in through the same Firebase
+project; the server then requires a matching active row in admin_users .
+Two-factor sign-in (authenticator app) is required for every admin. Firebase multi-
+factor authentication needs the project upgraded to Identity Platform, which is a
+setting in the same project.
+After sign-in, the server creates a Firebase session cookie (8-hour lifetime, HttpOnly ,
+Secure , SameSite=Strict ); HTMX requests also carry a CSRF token.
+Invites: a super admin enters an email and role; the server stores a hashed one-time
+token that expires in 72 hours and emails the link. The invitee signs in with that
+Google account, enrolls two-factor, and the invite is consumed.
+Role checks run on every admin route; super-admin-only actions are listed in the PRD.
+Account deletion
+On DELETE /v1/me , the user's refresh tokens are revoked immediately, the account is
+marked deleting , and personal data is hidden from all reads. The daily hard-delete job
+removes personal data after 30 days, deletes the Firebase user, and anonymizes billing
+and credit ledger rows (kept for tax records).
+Billing and entitlements
+RevenueCat handles store purchases. Our database decides access. The RevenueCat
+SDK is configured with the Firebase user ID as its app user ID, and purchases require a
+signed-in (non-guest) account, so every store event maps to exactly one user.
+Purchase flow
+1. The app shows the paywall from RevenueCat offerings (prices come localized from
+the store).
+Intelligent Workout Logger — System Design
+Page 22 of 52
+
+=== PAGE 23 ===
+2. The user buys through Apple or Google; the RevenueCat SDK confirms the purchase
+on the phone.
+3. The app immediately calls POST /v1/billing/sync .
+4. The server fetches the user's current subscriber record from RevenueCat's REST API
+and recomputes entitlement_state .
+5. Separately, RevenueCat sends a webhook for the same purchase. It is stored in the
+ledger and triggers the same recompute.
+6. Whichever of steps 4 and 5 arrives first grants access; the second finds nothing to
+change.
+Webhook handling
+1. Check the shared secret; reject with 401 if wrong.
+2. Insert the event into subscription_events with ON CONFLICT (event_id) DO
+NOTHING . A duplicate returns 200 and stops here.
+3. Take a per-user Postgres advisory lock so two recomputes for the same user never
+interleave.
+4. Fetch the subscriber from RevenueCat and recompute entitlement_state from it
+(not from the event alone), so late or out-of-order events can't roll state back.
+5. Commit and return 200. If RevenueCat's API is unreachable, the event is already
+stored; a Cloud Task retries the recompute with backoff.
+6. Emit an analytics event and, where the PRD calls for it, queue a notification (billing
+issue, trial ending).
+Access resolution
+Run on every companion request and on GET /v1/access . It is one indexed query per
+table, so it isn't cached on the server.
+Intelligent Workout Logger — System Design
+Page 23 of 52
+
+=== PAGE 24 ===
+resolveAccess(user, now):
+  if user.status == blocked            -> NONE
+  if killSwitch("companion")           -> PAUSED (no paywall shown)
+  grant = active grants for user at now (not revoked), highest daily_credits
+  if grant exists                      -> GRANT(dailyCredits = 
+grant.daily_credits)
+  ent = entitlement_state for user
+  if ent.status in (trial, active) and ent.period_end > now
+     or ent.in_grace                   -> STORE(dailyCredits = 
+product.daily_credits)
+  otherwise                            -> NONE (paywall)
+The app caches the last /v1/access response for up to 24 hours, so a paying user isn't
+locked out by a brief outage.
+Reconciliation
+A daily worker job compares every user with active access in our database against
+RevenueCat. Mismatches are corrected using RevenueCat as the source of truth for store
+purchases, written to the ledger as reconciled entries, and listed in the admin panel. A
+spike in mismatches raises an alert, because it usually means webhooks are failing.
+Edge cases
+Case
+Handling
+Same Apple or Google account used on two
+app accounts
+RevenueCat's transfer setting moves the
+subscription to the most recent app user;
+the transfer is logged and visible in the
+admin panel
+Refund
+Recompute removes store access; user
+flagged for review
+Plan change
+New product and daily credits apply from
+the store's effective date
+User in a cohort and subscribed
+Grant wins for access; the subscription
+continues normally and is shown in the
+admin panel
+Intelligent Workout Logger — System Design
+Page 24 of 52
+
+=== PAGE 25 ===
+Credits system
+Credits are charged from real AI cost, using a reserve-then-settle pattern so a user can
+never go meaningfully past their daily ceiling, even with several requests in flight.
+Definitions
+1 credit = [redacted: business detail] of AI cost ( credit_value_micros , an admin setting).
+Credits for a call = ceil(cost_micros / credit_value_micros) , minimum 1.
+The user's day is their local date from users.timezone . A time-zone change takes
+effect at most once per 24 hours, so it can't be used to farm extra days.
+The allowance for the day comes from access resolution: the grant's daily credits or
+the plan's ([redacted: business detail]).
+Flow for one companion message
+1. Estimate: count prompt tokens, assume the task's maximum output tokens, and price
+both with model_prices → estimated credits.
+2. Reserve with the single statement below, after creating the day's row if missing. No
+row returned → respond credits_exhausted with the reset time. If fewer credits
+remain than the estimate but at least 3 do, the call proceeds with a lower output-
+token limit that fits.
+3. Call the model through the AI gateway.
+4. Settle: compute actual credits from the provider's reported token usage; move the
+reservation into used ( used += actual, reserved -= est ) and write reserve and
+settle rows to credit_ledger , linked to the ai_calls row.
+5. Failure: if the call fails on both primary and fallback models, release the reservation;
+the user isn't charged.
+Case
+Handling
+Sandbox purchases
+Staging uses a separate RevenueCat project
+and webhook URL; production ignores
+sandbox events
+Intelligent Workout Logger — System Design
+Page 25 of 52
+
+=== PAGE 26 ===
+UPDATE credits.credit_days
+SET reserved = reserved + :est
+WHERE user_id = :uid AND day = :day
+  AND used + reserved + :est <= allowance
+RETURNING allowance - used - reserved AS remaining;
+Actual cost can exceed the estimate slightly; the overdraft is accepted for that one
+message, and the next message is refused if nothing remains.
+What isn't charged to users
+Memory consolidation, proactive messages (check-ins, nudges, comebacks) and simple
+voice phrases parsed on the phone. Their AI cost is logged against a system budget and
+tracked separately in cost reporting.
+Global spend guard
+A running total of today's AI cost across all users is kept in memory per instance and
+checked against the database every minute. If it passes the admin-set daily limit, non-
+essential tasks (memory upkeep, proactive messages, then photo analysis) are paused in
+that order and an alert fires; chat continues until a super admin decides otherwise.
+Top-ups (V2)
+Top-up purchases arrive as RevenueCat non-subscription purchase events. They create a
+separate bucket with an expiry date that the reserve step draws from only after the daily
+allowance is used up. The schema already allows a top_up kind in credit_ledger , so V2
+needs no migration of existing rows.
+AI companion pipeline
+One request path handles every companion message. The model never touches the
+database directly: it asks for server tools, and the server decides what actually happens.
+Intelligent Workout Logger — System Design
+Page 26 of 52
+
+=== PAGE 27 ===
+Context builder
+The prompt is assembled in a fixed order with a token budget per part, so cost stays
+predictable:
+companion message flow · 8 steps, 1 tool loop
+Part
+Content
+Budget (tokens,
+approx.)
+System
+Safety rules, tool rules, persona preset, tone
+800
+Profile
+Goal, experience, schedule, location, units
+150
+Memories
+Active injury, goal and equipment memories, plus
+those matching exercises in play
+1,000
+History
+Compact summary of the last 7 days: sessions,
+sets per muscle, last session per split, records
+600
+Conversation
+Last 20 messages, older ones summarized
+1,500
+Tools
+Tool definitions
+400
+Intelligent Workout Logger — System Design
+Page 27 of 52
+
+=== PAGE 28 ===
+The 7-day summary is computed from the database in Kotlin (not by a model), cached per
+user, and refreshed whenever a workout syncs.
+Server tools
+The model gets at most 4 tool rounds per message; after that the server asks it for a final
+answer.
+Model routing
+The AI gateway reads model_routes for the task ( chat , photo , memory_upkeep ,
+proactive ), calls OpenRouter's chat completions API with that model, and streams the
+reply. On an error or a timeout (15 seconds to first token) it retries once on the fallback
+model. Requests set OpenRouter's provider preferences to deny data collection and
+require zero data retention. Each attempt writes one ai_calls row with tokens, cost and
+latency. Kill switches are checked before the call.
+Gym photos
+1. The app asks POST /v1/companion/photos for a signed upload URL and uploads the
+image (resized on the phone to 1,280 px, location data stripped) to a private Cloud
+Storage bucket.
+Tool
+What the server does
+search_exercises(muscles, equipment,
+level, exclude)
+Queries published exercises only, removes
+those that conflict with injury memories,
+and adds suggested alternatives
+get_history(days, exercise?)
+Returns sessions, volume per muscle and
+recent sets from the database
+propose_workout(items)
+Validates every exercise ID, runs the injury
+check, and returns a plan card
+propose_log(workout)
+Validates and returns a log confirm card;
+nothing is saved until the user confirms
+save_memory(category, text, entities,
+severity) , update_memory , forget_memory
+Writes or changes a memory and returns a
+memory chip with Undo
+Intelligent Workout Logger — System Design
+Page 28 of 52
+
+=== PAGE 29 ===
+2. The message references the photo; the server sends it to the photo route's vision
+model with a prompt that returns equipment from a fixed list matching the catalog's
+equipment values.
+3. The companion confirms the list with the user, saves it as an equipment memory, then
+plans with normal tools.
+4. A lifecycle rule deletes the photo after one day. Photos are never used for anything
+else.
+Memory
+Extraction: happens inside the chat call through save_memory ; no second model call
+per message.
+Consolidation (nightly): a cheap model merges duplicates, rewrites conflicting facts,
+and expires short-lived ones ("sore today" after 3 days). Changes are logged so the
+memory screen can show what changed.
+User control: every save sends a chip with Undo; edits and deletions from the
+memory screen apply immediately.
+Safety
+Injury check in code: every plan or swap passes through the same Kotlin check
+against injury memories and exercise contraindications, regardless of what the model
+said. Conflicts get a caution and an alternative.
+Moderation: replies are checked before display for self-harm, eating-disorder
+content, extreme dieting and medical advice; blocked replies are replaced with a safe
+message and logged.
+Prompt injection: tool results and photo-derived text are passed as data, never as
+instructions; the model can only act through the server tools above.
+Evaluation set: 50+ recorded conversations with expected behavior run in CI
+whenever a prompt, persona or model route changes.
+Notifications, analytics and admin internals
+Notifications
+Local (scheduled on the phone, no server): rest timer.
+Intelligent Workout Logger — System Design
+Page 29 of 52
+
+=== PAGE 30 ===
+Remote (sent by the worker through Firebase Cloud Messaging, which delivers to
+APNs on iOS): planned-day reminders, Monday check-ins, comebacks, trial ending,
+payment problems.
+Each send runs as a Cloud Task that checks, at send time, the user's settings, quiet
+hours (22:00–07:00 local), the daily cap of two, and whether the message still makes
+sense (no reminder if they already trained today).
+Invalid tokens reported by FCM are removed from devices .
+Every send is written to notification_log , which feeds the daily cap and analytics.
+Email
+The messaging module sends every email through one path, so service emails, admin
+messages and campaigns share templates, suppression rules and logging.
+1. Trigger: a domain event (account created, trial started, billing issue, export ready) or
+an admin action writes an email_messages row with status queued in the same
+transaction as the change that caused it, so an email is never sent for a change that
+rolled back, and never lost for one that committed.
+2. Queue: a Cloud Task on the email queue is created for the row (rate-limited per
+queue).
+3. Checks at send time: the address isn't suppressed; for marketing, the user still has
+marketing consent and the preference on; the automation and template are still
+enabled.
+4. Render: the template's subject and Markdown body are filled with variables and
+wrapped in one fixed, mobile-friendly HTML layout, plus a plain-text version.
+Marketing emails get List-Unsubscribe and List-Unsubscribe-Post headers with
+a signed one-click link.
+5. Send: through the provider's HTTP API, using the row ID as the idempotency key so a
+retried task can't send twice. Service and marketing emails go out from separate
+Resend sending domains (notify and news), so a campaign can't hurt the delivery of
+password resets.
+6. Delivery events: the provider's webhook updates the row (delivered, bounced,
+complained). A hard bounce or a complaint adds the address to the suppression list; a
+complaint also switches marketing consent off.
+Verification and password reset: the API asks the Firebase Admin SDK for a verification
+or reset link (with the action URL on your domain) and sends it through the same path, so
+these emails match the rest instead of using Firebase's default templates.
+Intelligent Workout Logger — System Design
+Page 30 of 52
+
+=== PAGE 31 ===
+Campaigns: an admin builds the audience from fixed filters (opted-in users, subscribers,
+trial users, cohort, tier, country, inactive days, waitlist). On send, the recipient list is frozen
+into email_messages rows, then dispatched in batches of 100 by Cloud Tasks. Campaigns
+require a super admin and are written to the audit log.
+Providers: the email client is an interface with three implementations: the production
+provider, an SMTP client for Mailpit in local development, and a fake for tests. Switching
+providers means a new implementation and new DNS records, nothing else.
+Privacy: no open or click tracking; the email log keeps the recipient address for 90 days
+for support, then only a hash.
+Analytics
+Apps send product events to PostHog (EU cloud) through the native SDKs, only after
+the analytics consent is given.
+The server sends events the apps can't see reliably: subscription changes (from
+RevenueCat's PostHog integration), companion message costs, credits exhausted,
+imports finished.
+Users are identified by Firebase user ID; no email, chat text, injury details or photos
+are sent.
+Feature flags come from PostHog for UI experiments only. Anything that affects
+access or money (kill switches, grants, plans) lives in our database.
+Ad-attribution SDK events are sent only after the ad-tracking consent (and Apple's tracking prompt on iOS).
+Admin service internals
+Server-rendered HTML pages with HTMX for partial updates, built on Ktor with the
+same domain modules as the API. No separate frontend build.
+Every admin write goes through one AdminAction helper that runs the change and
+inserts the audit_log row in the same transaction, with the before and after JSON.
+If the audit insert fails, the change rolls back.
+audit_log , subscription_events , credit_ledger and ai_calls have triggers
+that reject UPDATE and DELETE, so even a bug can't rewrite history.
+Finance and usage pages read from the nightly daily_finance aggregates, not from
+raw events, so pages stay fast.
+Intelligent Workout Logger — System Design
+Page 31 of 52
+
+=== PAGE 32 ===
+Exercise image uploads go through signed URLs to a Cloud Storage bucket, then the
+catalog version is bumped so apps fetch changes.
+The admin service has its own Cloud Run service account with database access but
+no OpenRouter key.
+[Section removed from the public copy: business plan]
+Paywall note (technical): native paywall screens are filled from the RevenueCat default offering so prices arrive localized; the app checks introductory-offer eligibility through RevenueCat before showing any trial wording. Plan names, prices, trials and credit amounts are [redacted: business detail].
+Infrastructure and deployment
+Environments
+Two Google Cloud projects, each also a Firebase project: <app>-staging and <app>-
+prod , both in europe-west1. Each environment has its own RevenueCat project,
+OpenRouter key (with its own spend limit), PostHog project and Sentry environment, so
+test purchases and test AI spend never touch production.
+Resources
+Resource
+Configuration
+Cloud Run: api
+Production keeps 1 minimum instance (no cold
+start on chat); max 10; concurrency 80; 1 vCPU, 1
+GiB; startup CPU boost
+Cloud Run: admin
+Minimum 0 instances; reached through Firebase
+Hosting
+Intelligent Workout Logger — System Design
+Page 34 of 52
+
+=== PAGE 35 ===
+Database connections: HikariCP pool of 5 per instance × max 10 API instances, plus admin
+and worker, stays well under a small Cloud SQL instance's connection limit.
+Region: why the EU
+Everything runs in europe-west1 (Belgium). Most European users are closest to it, an EU home makes the GDPR story simple for European users, and
+Malaysian and Indian law allow transfers abroad with proper notice and contracts. The
+cost of the choice is latency for Asian users: roughly 150–250 ms extra per request. The
+design hides most of it — logging is offline-first and syncs in the background, and a chat
+Resource
+Configuration
+Cloud Run: worker
+Minimum 0; requires authentication; called only by
+Cloud Scheduler and Cloud Tasks
+Cloud Run job: migrate
+Runs Flyway before each deploy
+Cloud SQL for PostgreSQL
+Small instance at launch; private IP; automated
+daily backups with point-in-time recovery; deletion
+protection; Sunday-night maintenance window
+Cloud Storage
+uploads (private, deleted after 1 day), imports
+and exports (private, deleted after 7 days),
+media (public exercise images)
+Cloud Tasks queues
+push , memory , proactive , billing-retry ,
+deletion , each with its own rate limit
+Cloud Scheduler
+The jobs listed in Backend architecture
+Secret Manager
+OpenRouter key, RevenueCat webhook secret and
+API key, email provider API key and webhook
+secret, unsubscribe signing key, Sentry DSN
+Artifact Registry
+Container images for api, admin, worker, migrate
+Load balancer
+Not at launch. Added later for api.<domain> and
+media.<domain> with Cloud CDN and Google-
+managed certificates (see API endpoint at launch)
+Firebase
+Authentication (upgraded to Identity Platform for
+admin two-factor), App Check, Cloud Messaging,
+Hosting for the landing page and admin.<domain>
+Intelligent Workout Logger — System Design
+Page 35 of 52
+
+=== PAGE 36 ===
+reply's first token is dominated by model time (around 1–2 seconds), not the network hop.
+Revisit if most users end up in Asia; the move would be a second
+Cloud Run region with the database staying in one place.
+API endpoint at launch
+At launch the apps call the API service's own Cloud Run HTTPS URL. Cloud Run streams
+server-sent events directly and manages TLS, so no load balancer is needed yet (Firebase
+Hosting can't be used for the API: it has a 60-second limit on forwarded requests and
+buffers responses).
+The base URL is never hard-coded. The apps read api_base_url from Firebase
+Remote Config at startup (cached, with the current URL compiled in as a fallback).
+Moving to api.<domain> later is a Remote Config change, not an app update.
+Exercise images are served from the public media Cloud Storage bucket with long
+cache headers; the app reads the media base URL from Remote Config too.
+When to add the load balancer: when a branded API domain,
+Cloud CDN for images, or Cloud Armor rules become worth it — typically after launch
+traction. Steps: create a serverless network endpoint group for the API service, a
+backend bucket for media , Google-managed certificates, point api and media DNS
+records at its IP, then flip Remote Config.
+Domains and DNS
+Name
+Points to
+<domain> , www
+Firebase Hosting (landing page, legal pages, deep-
+link files)
+admin
+Firebase Hosting, rewriting to the admin Cloud
+Run service
+api , media
+Not used at launch (Cloud Run URL and bucket
+URL via Remote Config); later an A record to the
+load balancer
+Email
+MX records for Google Workspace; SPF, DKIM and
+DMARC TXT records
+Verification
+TXT records for Firebase Hosting and Google
+Search Console
+Intelligent Workout Logger — System Design
+Page 36 of 52
+
+=== PAGE 37 ===
+DNS is hosted on Cloudflare (DNS only, no proxy) with the domain registered at GoDaddy.
+The full record list, email setup, and the bot and attack protection layers are in the
+DevOps and Launch Operations plan.
+Also host the Android Digital Asset Links and Apple app-site-association files on the main
+domain so email sign-in links open the app.
+Infrastructure as code
+Define all Google Cloud resources with Terraform from week 3, in the infra/ folder, with
+one variables file per environment. It doubles as documentation and makes staging and
+production identical.
+Delivery pipelines (GitHub Actions)
+GitHub Actions authenticates to Google Cloud with Workload Identity Federation, so no
+service-account key files exist.
+Name
+Points to
+notify and news (sending
+subdomains)
+SPF, DKIM and return-path records from the email
+provider; DMARC policy; registered with Apple's
+private email relay
+Pipeline
+On pull request
+On merge to main
+Release
+Backend
+Build, unit tests, database
+tests (Testcontainers
+Postgres), lint
+Build images (Jib) →
+push → run migrate job
+on staging → deploy
+new revisions with no
+traffic → smoke tests
+→ send 100% of traffic
+Manual approval →
+same steps on
+production; rollback =
+send traffic back to the
+previous revision
+Android
+Build, shared and Android
+tests
+Signed bundle to Play
+internal testing
+Promote through closed
+test to production with
+staged rollout
+iOS
+Build on a macOS runner,
+shared and iOS tests
+Archive and upload to
+TestFlight (App Store
+Connect API key)
+Submit for review;
+phased release
+Intelligent Workout Logger — System Design
+Page 37 of 52
+
+=== PAGE 38 ===
+Database migrations follow expand-then-contract: add new columns or tables first,
+deploy code that uses them, remove old ones in a later release. Old and new revisions can
+then run side by side during rollouts and rollbacks.
+Security and privacy engineering
+Security controls
+Pipeline
+On pull request
+On merge to main
+Release
+Web
+Build landing page;
+Firebase Hosting preview
+channel
+Deploy to staging
+hosting
+Deploy to production
+hosting
+Area
+Control
+Callers
+App Check on every mobile request; Firebase ID
+tokens; admin two-factor and session cookies;
+worker callable only with Google-signed tokens
+Service accounts
+One per service with only the roles it needs: api
+(Cloud SQL client, its secrets, write to uploads ,
+enqueue tasks), admin (Cloud SQL client, write to
+media ), worker (Cloud SQL client, its secrets,
+FCM), CI deployer (deploy Cloud Run, push
+images). No service-account key files anywhere
+Network
+Cloud SQL on private IP only; Cloud Run reaches it
+through Direct VPC egress
+Secrets
+Secret Manager, injected at deploy; rotated if a
+laptop or CI token is ever exposed
+Data in transit and at rest
+TLS everywhere; Google-managed encryption at
+rest for Cloud SQL and Cloud Storage
+Application
+Parameterized SQL only (Exposed); request
+validation on every route; HTML escaping and
+CSRF tokens in the admin panel; webhook secrets
+compared in constant time
+Intelligent Workout Logger — System Design
+Page 38 of 52
+
+=== PAGE 39 ===
+Data inventory and retention
+Prompts and replies are never written to logs or to ai_calls ; that table holds only
+tokens, cost and timing.
+Area
+Control
+Abuse and cost
+Per-minute rate limits, daily credit ceilings, the
+global AI spend guard, OpenRouter spend caps per
+key
+Supply chain
+Dependabot for Gradle, Swift packages and
+GitHub Actions; container vulnerability scanning in
+Artifact Registry; GitHub secret scanning
+Audit
+Append-only audit log for admin actions; Cloud
+Audit Logs for Google Cloud changes
+Data
+Where
+Kept for
+Account, profile, consents
+Cloud SQL
+Until account deletion + 30 days
+Workouts and sets
+Phone and Cloud
+SQL
+Until the user deletes them or the
+account
+Chat messages
+Cloud SQL, cached
+on phone
+12 months rolling, or until the user
+deletes them
+Memories
+Cloud SQL
+Until the user deletes them, they
+expire, or the account is deleted
+Gym photos
+Cloud Storage
+uploads
+1 day
+Import and export files
+Cloud Storage
+7 days
+AI call records (no content)
+Cloud SQL
+13 months, then aggregated
+Subscription events and
+credit ledger
+Cloud SQL
+As long as tax law requires;
+anonymized after account deletion
+Admin audit log
+Cloud SQL
+2 years
+Application logs
+Cloud Logging
+30 days
+Intelligent Workout Logger — System Design
+Page 39 of 52
+
+=== PAGE 40 ===
+Deletion and export
+Deletion (after the 30-day window): delete personal rows by user ID across modules,
+delete the Firebase user, delete the RevenueCat customer, delete the PostHog
+person, anonymize billing and credit rows. The job is idempotent and records
+completion.
+Export: the worker builds one JSON file with profile, consents, workouts, memories
+and chat history, stores it in exports , and emails a signed link valid for 7 days.
+Consent enforcement
+The companion endpoints require an active health_ai consent; without it they
+return consent_required and the app shows the consent screen.
+Withdrawing that consent disables the companion and deletes health-related
+memories (injuries, conditions, diet) right away.
+Analytics and ad-tracking SDKs start only after their consents; push is sent only with
+an OS permission and an enabled setting.
+Processors and transfers
+Google Cloud and Firebase (EU region), OpenRouter and the model providers it routes to,
+RevenueCat, PostHog (EU), Sentry, Google Workspace. Providers outside the EU are
+covered by data processing agreements with standard contractual clauses. OpenRouter
+requests require zero data retention and deny data collection, as set in the AI pipeline.
+Data
+Where
+Kept for
+Database backups
+Cloud SQL
+7 days (deleted data can survive in
+backups this long; stated in the
+privacy policy)
+Product analytics
+PostHog
+Per project retention setting; person
+deleted on account deletion
+Intelligent Workout Logger — System Design
+Page 40 of 52
+
+=== PAGE 41 ===
+Observability, reliability and cost
+What is measured
+Logs: one JSON line per request with request ID, route, status, latency and a hashed
+user ID; never message content or health data.
+Metrics: Cloud Run and Cloud SQL built-in metrics (latency, errors, instances, CPU,
+connections), plus log-based metrics for AI cost per hour, webhook failures,
+reconciliation mismatches, credits exhausted and sync errors.
+Errors: Sentry for crashes and exceptions on iOS, Android and the server, linked by
+release version.
+Uptime: a Cloud Monitoring uptime check on api.<domain>/healthz every minute
+from several regions.
+Tracing: OpenTelemetry to Cloud Trace on the API, added once the basics are stable,
+mainly to see where companion latency goes.
+Targets
+Alerts (to your phone)
+Measure
+Target
+API availability
+99.5% per month
+Non-AI endpoint latency
+p95 under 300 ms
+Companion time to first token
+p95 under 3 seconds
+Sync success rate
+Above 99% of attempts
+Data loss on a database failure (recovery
+point)
+Under 5 minutes, from point-in-time
+recovery
+Time to restore service (recovery time)
+Under 4 hours
+Crash-free sessions
+Above 99.5% on both apps
+Condition
+Why
+Uptime check failing for 2 minutes
+API down
+Intelligent Workout Logger — System Design
+Page 41 of 52
+
+=== PAGE 42 ===
+Runbooks to write before launch
+AI provider outage: switch the route to its fallback in the admin panel; if both fail, turn
+on the companion kill switch.
+Bad deploy: send traffic back to the previous Cloud Run revision; migrations are
+backward compatible by design.
+Database restore: point-in-time restore to a new instance, verify, switch the
+connection, replay any webhooks since the restore point through reconciliation.
+Webhook backlog: fix the cause, then run reconciliation manually from the admin
+panel.
+Cost spike: find the user or task in the AI usage view, block or lower limits, check for a
+prompt loop.
+Monthly running cost at launch (rough estimate)
+These are planning numbers to check against the Google Cloud pricing calculator, not
+quotes.
+Condition
+Why
+5xx rate above 2% for 5 minutes
+Bad deploy or dependency failure
+AI cost in the last hour above 3× the 7-day hourly
+average
+Abuse or a prompt bug
+Daily AI spend limit reached
+Spend guard engaged
+Webhook failures or reconciliation mismatches
+above a threshold
+Paying users may lose access
+Cloud SQL CPU above 80% or connections above
+80% for 10 minutes
+Scale up before it hurts
+Google Cloud budget at 50%, 90%, 100%
+Cost surprise
+[Section removed from the public copy: business plan]
+
+=== PAGE 43 ===
+Testing strategy
+Tests concentrate where bugs cost money or trust: the rules engine, sync, billing, credits
+and the companion's safety.
+Layer
+What
+Tools
+Runs
+Shared unit
+tests
+Progression rules, PR
+detection, calorie
+estimates, voice phrase
+parser, sync merge logic
+kotlin.test in
+commonTest
+Every pull request
+Server unit
+tests
+Access resolution,
+credit math, cost
+calculation, model
+routing and fallback
+kotlin.test, MockK
+Every pull request
+Intelligent Workout Logger — System Design
+Page 43 of 52
+
+=== PAGE 44 ===
+A pull request can't merge unless shared, server, database and contract tests pass. A
+model or prompt change can't ship if its evaluation safety score drops.
+Layer
+What
+Tools
+Runs
+Database
+tests
+Repositories,
+migrations, reservation
+SQL under concurrency,
+append-only triggers,
+idempotent webhooks
+Testcontainers with real
+Postgres
+Every pull request
+API
+contract
+tests
+Every endpoint's
+request and response
+against the shared
+models; error codes
+Ktor test host
+Every pull request
+Billing
+scenarios
+Trial → convert, cancel,
+billing issue, grace,
+expire, refund, plan
+change, transfer,
+duplicate and out-of-
+order webhooks
+Recorded RevenueCat
+payloads replayed
+against the API
+Every pull request;
+sandbox purchases
+before each release
+Mobile UI
+tests
+Onboarding, logging a
+workout offline, paywall,
+companion chat,
+account deletion
+Maestro flows on both
+apps
+Nightly and before
+release
+AI
+evaluation
+50+ conversations: plan
+quality, injury handling,
+tool use, refusals,
+prompt injection, cost
+per message
+Scripted runner against
+staging with each model
+route
+Whenever a prompt,
+persona or route
+changes
+Load test
+200 concurrent
+companion streams and
+sync bursts against
+staging
+k6
+Before launch and
+before big ad pushes
+Restore drill
+Point-in-time restore of
+staging
+Manual runbook
+Once before launch,
+then quarterly
+Intelligent Workout Logger — System Design
+Page 44 of 52
+
+=== PAGE 45 ===
+Engineering build plan
+The phases match the PRD's 20-week launch roadmap. Within each phase, every feature
+is built Android-first and then on iOS, on top of the same shared code.
+Phase
+Weeks
+Engineering deliverables
+Done when
+0. Validate and
+set up
+0–2
+Domain, DNS, Google
+Workspace email; landing
+page with waitlist on Firebase
+Hosting (signups stored
+through a small endpoint in
+Postgres); Firebase projects;
+Apple and Google developer
+accounts
+Waitlist live and collecting;
+go / no-go decision made
+1. Design and
+foundations
+3–5
+Figma flows and design
+system; template project,
+build logic, CI; Terraform for
+staging; API skeleton
+( /v1/config , /v1/me , auth,
+App Check in monitoring
+mode); catalog import tool;
+minimal admin exercise list
+Both apps sign in as guest
+and show the exercise
+library loaded from staging
+2. Free logger
+6–10
+SQLDelight schema and sync
+engine; workouts and sync
+endpoints; onboarding; active
+session with rest timer;
+progression and record rules;
+dashboard; Hevy/Strong/CSV
+import; PDF reports; account
+linking
+Internal test builds on both
+stores; a workout logged
+offline syncs correctly after
+reconnecting
+Intelligent Workout Logger — System Design
+Page 45 of 52
+
+=== PAGE 46 ===
+Definition of done for any feature: shared and platform tests written; analytics events
+added; visible in the admin panel if it touches users, money or AI; error states designed;
+works on the smallest supported phone size and with large text.
+Release and distribution engineering
+Versions and support
+Both apps share one version number ( 1.0.0 ), raised together; the build number is
+the CI run number.
+Minimum OS: iOS 17 (needed for the @Observable pattern) and Android 8.0 (API 26).
+Phase
+Weeks
+Engineering deliverables
+Done when
+3. Companion
+core
+11–14
+Store products and paywall;
+webhooks, ledger,
+entitlements, access
+resolution; credits; AI gateway
+with model routes; context
+builder and tools; streamed
+chat UI; memories with chips;
+in-workout mic and Ask coach;
+admin users, roles, audit log,
+plans, cohorts, models, kill
+switches
+A sandbox purchase
+unlocks chat on both
+platforms; all billing
+scenario tests pass
+4. Photo,
+proactive,
+privacy
+15–17
+Photo upload and vision flow;
+proactive jobs and push;
+consent screens; export and
+deletion pipeline; moderation
+and evaluation set; help
+center; analytics
+events; production
+environment through
+Terraform
+Evaluation passes; deletion
+verified end to end;
+production environment
+ready
+5. Beta and
+launch
+18–20
+Google Play closed test and
+TestFlight external beta; load
+test; restore drill; store
+listings; runbooks and alerts
+Release checklist complete;
+phased release started
+Intelligent Workout Logger — System Design
+Page 46 of 52
+
+=== PAGE 47 ===
+The API stays backward compatible with the last three app versions. /v1/config
+carries the minimum supported version; older apps show an update screen.
+After launch, a release every two weeks; hotfixes whenever needed.
+Order of release: backend changes deploy first and must work with the current apps;
+apps ship after.
+Distribution tracks
+App binaries can't be rolled back once installed, so every risky feature has a kill switch or
+flag served by /v1/config .
+Rollout gates: move to the next rollout step only if crash-free sessions stay above 99.5%,
+no new top-5 crash appears in Sentry, and the purchase funnel looks normal in PostHog.
+Store compliance checklist
+Stage
+Android
+iOS
+Internal
+Internal testing track (you and close
+testers)
+TestFlight internal testers
+Beta
+Closed testing track (required for new
+personal accounts before production)
+TestFlight external testers (after beta
+review)
+Launch
+Production with staged rollout: 10% →
+50% → 100%
+App Review, then phased release over
+7 days
+Rollback
+Halt the staged rollout; turn features
+off by kill switch; ship a fix
+Pause the phased release; kill switch;
+request expedited review for the fix
+Apple
+Google Play
+Sign in with Apple offered alongside Google
+sign-in
+Data safety form matches the SDKs actually
+in the app
+Paywall shows terms, trial details, Restore
+Purchases, terms and privacy links
+Account deletion available in the app and at
+a public web URL
+Account deletion inside the app
+Health apps declaration completed in Play
+Console
+Intelligent Workout Logger — System Design
+Page 47 of 52
+
+=== PAGE 48 ===
+[Section removed from the public copy: business plan]
+In-app ratings and updates
+Ask for a rating after the third completed workout or right after a personal record,
+never after an error or a paywall (StoreKit review request on iOS, Play In-App Review
+API on Android; both stores cap how often the prompt appears).
+Android uses Play In-App Updates (flexible mode) for new versions; iOS relies on the
+minimum-version screen for required updates.
+[Section removed from the public copy: business plan]
+Technical pieces of this area (waitlist endpoint with Turnstile, attribution field, offer-code redemption via RevenueCat events) are described in the API and database sections.
+Architecture decisions and open questions
+Decision record
+Decision
+Chosen
+Alternatives
+considered
+Why
+Backend shape
+Modular monolith,
+three deployables
+Microservices
+One person can't
+operate many
+services; module
+boundaries keep a
+later split possible
+Intelligent Workout Logger — System Design
+Page 50 of 52
+
+=== PAGE 51 ===
+Decision
+Chosen
+Alternatives
+considered
+Why
+Database
+PostgreSQL on
+Cloud SQL
+Firestore, MySQL
+Transactions and
+unique constraints for
+money and access;
+SQL reporting;
+pgvector available
+App UI
+Native SwiftUI and
+Compose on a KMP
+core
+Compose
+Multiplatform for both
+Learning goal; native
+feel; Compose
+Multiplatform stays an
+option per screen
+Shared
+presentation
+logic
+Stores in KMP, thin
+platform wrappers
+Separate view models
+per platform
+Identical behavior,
+logic tested once
+Sync
+Outbox, push/pull,
+last write wins per
+row
+CRDTs, Firestore
+offline sync
+Simple, enough for
+single-user training
+data
+Identity
+Firebase Auth with
+anonymous-to-
+linked accounts
+Supabase Auth,
+Auth0, custom
+Free at launch scale,
+guest upgrade keeps
+the same user ID
+Access source
+of truth
+Own database,
+recomputed from
+RevenueCat
+Trust the app's
+purchase state
+Correctness, cohorts
+and grants, audit trail
+AI access
+OpenRouter with
+routes per task
+Direct provider SDKs,
+Vertex AI
+Switch models from
+the admin panel;
+gateway sits behind
+an interface if it ever
+needs replacing
+Chat transport
+Server-sent events
+straight from Cloud
+Run (load balancer
+added later)
+WebSockets, polling,
+Firebase Hosting
+proxy
+One-way streaming is
+all chat needs;
+Firebase Hosting
+buffers and times out
+Admin UI
+Ktor server-
+rendered pages with
+HTMX
+React app, Compose
+for Web
+No separate frontend
+build or API layer to
+maintain
+Intelligent Workout Logger — System Design
+Page 51 of 52
+
+=== PAGE 52 ===
+Open questions
+Decision
+Chosen
+Alternatives
+considered
+Why
+Memory
+retrieval
+Category and entity
+rules first, vectors
+later
+Vector search from
+day one
+Small memory sets per
+user; fewer moving
+parts
+PDF reports
+Generated on the
+phone
+Server-side rendering
+Works offline, no
+server cost, data stays
+on the device
+Infrastructure
+Terraform
+Console and gcloud
+by hand
+Repeatable
+environments;
+documents the setup
+Email
+Resend behind an
+interface, outbox
+rows plus Cloud
+Tasks
+Firebase's built-in
+emails only, Gmail via
+Workspace, self-
+hosted mail server
+Deliverability, bounce
+handling and
+consistent templates;
+outbox pattern makes
+sends exactly tied to
+committed changes
+Decided: the Cloud Run URL at launch, delivered through Remote Config; the load
+balancer and api.<domain> come later.
+Final model per task after the evaluation run in weeks 11–14.
+Moderation approach: a provider moderation endpoint versus a cheap model-based
+check; decide from evaluation results and cost.
+Chat history retention of 12 months: confirm with the lawyer review.
+Should the admin panel use a separate Firebase project for stronger isolation from
+user accounts?
+Embedding model and dimensions, when memory vector search is switched on.
+Intelligent Workout Logger — System Design
+Page 52 of 52
